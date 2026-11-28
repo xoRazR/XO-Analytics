@@ -2027,6 +2027,38 @@ renderDefenseMetrics(null);
 setDefenseTab('overview');
 loadSchedule();
 
+
+// Shot diagnostics: server restricts raw samples to the owner.
+const diagnosticButton = document.createElement('button');
+diagnosticButton.type = 'button';
+diagnosticButton.textContent = 'Shot Data Diagnostics';
+diagnosticButton.style.marginTop = '10px';
+const diagnosticOutput = document.createElement('pre');
+diagnosticOutput.hidden = true;
+diagnosticOutput.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;font-size:11px';
+$('defenseStatus').after(diagnosticButton, diagnosticOutput);
+diagnosticButton.onclick = async () => {
+  const team = normalizeTeam(nextOpp);
+  const position = selectedDefensePosition;
+  diagnosticOutput.hidden = false;
+  if (!team || !['G','F','C'].includes(position)) {
+    diagnosticOutput.textContent = 'Select a player and position first.';
+    return;
+  }
+  diagnosticButton.disabled = true;
+  diagnosticOutput.textContent = 'Loading shot diagnostics...';
+  try {
+    const data = await api('/api/defense?team=' + encodeURIComponent(team) + '&position=' + encodeURIComponent(position) + '&debug=1');
+    diagnosticOutput.textContent = Array.isArray(data.sampleShots)
+      ? JSON.stringify({team, position, diagnostic:data.diagnostic, sampleShots:data.sampleShots}, null, 2)
+      : 'Raw shot samples unavailable. Owner access and debug endpoint required.';
+  } catch (error) {
+    diagnosticOutput.textContent = error.message;
+  } finally {
+    diagnosticButton.disabled = false;
+  }
+};
+
 </script>
 </body>
 </html>
