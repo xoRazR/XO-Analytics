@@ -109,5 +109,27 @@ choose=function(i){const p=livePlayers[i];if(!p)return;generation++;closeResults
 selectStat=function(){};updateHit=function(){};
 let games=[];function updateMatch(){const g=games.find(g=>!g.postponed&&!String(g.status).startsWith('Final')&&(g.home_team?.id===picked?.team?.id||g.visitor_team?.id===picked?.team?.id));$('nextGame').textContent=g?g.visitor_team.abbreviation+' @ '+g.home_team.abbreviation:'No matchup found in loaded schedule';$('gameTime').textContent=g?g.date+' · '+g.status:'—';$('oppTag').textContent=g?'Next: '+(g.home_team.id===picked.team.id?g.visitor_team.abbreviation:g.home_team.abbreviation):'Next: —';}
 (async()=>{try{const a=new Date(),b=new Date(Date.now()+6*86400000);const d=await api('/api/games?start_date='+a.toISOString().slice(0,10)+'&end_date='+b.toISOString().slice(0,10));games=(d.data||[]).sort((a,b)=>a.date.localeCompare(b.date));for(const g of games){const el=document.createElement('div');el.className='game';el.textContent=g.date+' · '+g.visitor_team.abbreviation+' @ '+g.home_team.abbreviation+' · '+g.status;$('upcoming').append(el)}if(picked)updateMatch();statusBox.textContent='Free API connected · Player search and schedule available. Player statistics unavailable.';}catch(e){statusBox.textContent=e.message;}})();
+
+// Temporary ESPN connectivity diagnostic (server enforces owner access).
+const testPanel=document.createElement('section');
+testPanel.className='panel section full';
+const testButton=document.createElement('button');
+testButton.textContent='Test ESPN Connection';
+const testOutput=document.createElement('pre');
+testOutput.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto';
+testPanel.append(testButton,testOutput);
+statusBox.after(testPanel);
+testButton.addEventListener('click',async()=>{
+  testButton.disabled=true;
+  testOutput.textContent='Testing…';
+  try {
+    const result=await api('/api/games?espn_test=1');
+    if(result.connected!==true || !result.data) throw Error('Unexpected response. Check deployment.');
+    const d=result.data;
+    testOutput.textContent='ESPN connected successfully.\n'+JSON.stringify({keys:Object.keys(d),labels:d.labels||null,seasonTypes:Array.isArray(d.seasonTypes)?d.seasonTypes.map(s=>({name:s.displayName||s.name||null,categories:s.categories?.map(c=>({name:c.displayName||c.name||null,eventCount:c.events?.length||0,firstEvent:c.events?.[0]||null}))})):null},null,2);
+  } catch(e) { testOutput.textContent='Test failed: '+e.message; }
+  finally { testButton.disabled=false; }
+});
+
 </script>
 </body></html>
