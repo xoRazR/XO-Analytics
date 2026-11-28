@@ -82,6 +82,17 @@ footer{display:flex;justify-content:space-between;color:var(--muted);font-size:1
 .defense-item strong{display:block;font-size:18px;margin-top:5px}
 .defense-item small{color:var(--muted);font-size:10px}
 .defense-status{font-size:11px;line-height:1.45;color:var(--muted);margin:8px 0 0}
+.defense-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.defense-tabs button{font-size:11px;padding:7px 11px}
+.defense-tab-panel[hidden]{display:none}
+.heatmap-wrap{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px}
+.heatmap-court{display:block;width:100%;height:auto;max-height:300px}
+.heat-zone{stroke:#dce7f5;stroke-opacity:.55;stroke-width:2}
+.heat-zone-label{font-size:13px;fill:#fff;text-anchor:middle;pointer-events:none;font-weight:bold}
+.heat-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;color:var(--muted);font-size:11px}
+.heat-legend span{display:inline-flex;align-items:center;gap:4px}
+.heat-swatch{width:14px;height:10px;border-radius:3px;display:inline-block}
+.heatmap-status{font-size:11px;color:var(--muted);line-height:1.45;margin:8px 0 0}
 @media(min-width:1200px) and (max-height:950px){
 .chart{height:190px}.table-wrap{max-height:170px}.hero{padding:9px}
 .metric{padding:9px}.content{padding:9px}.heading{padding:9px}.court{max-height:150px}
@@ -221,18 +232,41 @@ footer{flex-direction:column}
       <button type="button" data-position="PF">PF</button>
       <button type="button" data-position="C">C</button>
     </div>
-    <div class="defense-grid" id="defenseMetrics">
-      <div class="defense-item"><small>Points allowed vs. position</small><strong>—</strong></div>
-      <div class="defense-item"><small>Assists allowed vs. position</small><strong>—</strong></div>
-      <div class="defense-item"><small>Rebounds allowed vs. position</small><strong>—</strong></div>
-      <div class="defense-item"><small>3-pointers allowed vs. position</small><strong>—</strong></div>
-      <div class="defense-item"><small>Pick-and-roll: ball handler</small><strong>—</strong></div>
-      <div class="defense-item"><small>Pick-and-roll: roll man</small><strong>—</strong></div>
-      <div class="defense-item"><small>Isolation defense</small><strong>—</strong></div>
-      <div class="defense-item"><small>Spot-up defense</small><strong>—</strong></div>
+    <div class="defense-tabs" id="defenseTabs" role="tablist" aria-label="Defensive intel views">
+      <button type="button" class="active" data-defense-tab="overview" role="tab" aria-selected="true">Position Stats</button>
+      <button type="button" data-defense-tab="playtypes" role="tab" aria-selected="false">Play Types</button>
+      <button type="button" data-defense-tab="heatmap" role="tab" aria-selected="false">Shot Heat Map</button>
+    </div>
+    <div id="defenseOverview" class="defense-tab-panel">
+      <div class="defense-grid" id="defenseMetrics">
+        <div class="defense-item"><small>Points allowed vs. position</small><strong>—</strong></div>
+        <div class="defense-item"><small>Assists allowed vs. position</small><strong>—</strong></div>
+        <div class="defense-item"><small>Rebounds allowed vs. position</small><strong>—</strong></div>
+        <div class="defense-item"><small>3-pointers allowed vs. position</small><strong>—</strong></div>
+      </div>
+    </div>
+    <div id="defensePlaytypes" class="defense-tab-panel" hidden>
+      <div class="defense-grid" id="defensePlaytypeMetrics">
+        <div class="defense-item"><small>Pick-and-roll: ball handler</small><strong>—</strong></div>
+        <div class="defense-item"><small>Pick-and-roll: roll man</small><strong>—</strong></div>
+        <div class="defense-item"><small>Isolation defense</small><strong>—</strong></div>
+        <div class="defense-item"><small>Spot-up defense</small><strong>—</strong></div>
+      </div>
+    </div>
+    <div id="defenseHeatmap" class="defense-tab-panel" hidden>
+      <div class="heatmap-wrap">
+        <svg id="defenseCourt" class="heatmap-court" viewBox="0 0 600 370" role="img" aria-label="Traditional half-court defensive shot heat map"></svg>
+        <div class="heat-legend">
+          <span><i class="heat-swatch" style="background:#2563eb"></i>Lower %</span>
+          <span><i class="heat-swatch" style="background:#eab308"></i>Mid %</span>
+          <span><i class="heat-swatch" style="background:#ef4444"></i>Higher %</span>
+          <span>Values show opponent FG% allowed</span>
+        </div>
+      </div>
+      <p class="heatmap-status" id="heatmapStatus">No verified shot-location data available for this team and position.</p>
     </div>
     <p class="defense-status" id="defenseStatus">Defensive data is not connected. No rankings or matchup values are being estimated.</p>
-    <p class="note">Position defaults from the selected player's roster listing. Use the buttons to switch positions for multi-position players. Play-type metrics may only be available at team level, depending on the data provider.</p>
+    <p class="note">Position defaults from the selected player's roster listing. Switch positions for multi-position players. Heat-map percentages require verified opponent shot-location data.</p>
   </div>
 </section>
 <section class="panel">
@@ -470,40 +504,134 @@ button.classList.toggle('active',button.dataset.position===position);
 loadDefenseMetrics();
 }
 
-function renderDefenseMetrics(data){
-const labels=[
-['ptsAllowed','Points allowed vs. position'],
-['astAllowed','Assists allowed vs. position'],
-['rebAllowed','Rebounds allowed vs. position'],
-['threesAllowed','3-pointers allowed vs. position'],
-['pickRollHandler','Pick-and-roll: ball handler'],
-['pickRollRollMan','Pick-and-roll: roll man'],
-['isolation','Isolation defense'],
-['spotUp','Spot-up defense']
-];
+let defenseData=null;
+let activeDefenseTab='overview';
 
-const metrics=data?.metrics||{};
-
-$('defenseMetrics').innerHTML=labels.map(([key,label])=>{
-const item=metrics[key];
-let value='—';
-let detail='No verified data';
-
-if(item&&(item.value!==undefined||item.rank!==undefined)){
-value=item.value!==undefined
-?escapeHtml(item.value)
-:escapeHtml(item.rank+'/30');
-detail=item.label
-?escapeHtml(item.label)
-:(item.rank!==undefined?'League rank':'Provider value');
+function setDefenseTab(tab){
+  activeDefenseTab=tab;
+  document.querySelectorAll('[data-defense-tab]').forEach(button=>{
+    const active=button.dataset.defenseTab===tab;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-selected',String(active));
+  });
+  $('defenseOverview').hidden=tab!=='overview';
+  $('defensePlaytypes').hidden=tab!=='playtypes';
+  $('defenseHeatmap').hidden=tab!=='heatmap';
 }
 
-return `<div class="defense-item">
-<small>${label}</small>
-<strong>${value}</strong>
-<small>${detail}</small>
-</div>`;
-}).join('');
+document.querySelectorAll('[data-defense-tab]').forEach(button=>{
+  button.addEventListener('click',()=>setDefenseTab(button.dataset.defenseTab));
+});
+
+function renderMetricGroup(containerId,labels,metrics){
+  $(containerId).innerHTML=labels.map(([key,label])=>{
+    const item=metrics?.[key];
+    let value='—';
+    let detail='No verified data';
+    if(item&&(item.value!==undefined||item.rank!==undefined)){
+      value=item.value!==undefined?escapeHtml(item.value):escapeHtml(item.rank+'/30');
+      detail=item.label?escapeHtml(item.label):(item.rank!==undefined?'League rank':'Provider value');
+    }
+    return `<div class="defense-item"><small>${label}</small><strong>${value}</strong><small>${detail}</small></div>`;
+  }).join('');
+}
+
+function heatColor(pct){
+  if(!Number.isFinite(pct))return '#34465e';
+  if(pct<.30)return '#2563eb';
+  if(pct<.36)return '#0d9488';
+  if(pct<.42)return '#eab308';
+  return '#ef4444';
+}
+
+function zonePercent(item){
+  if(!item)return null;
+  let pct=item.fgPct??item.fg_pct??item.pct??item.percentage??null;
+  if(pct===null&&Number.isFinite(Number(item.made))&&Number.isFinite(Number(item.attempts))&&Number(item.attempts)>0){
+    pct=Number(item.made)/Number(item.attempts);
+  }
+  if(pct===null||pct===''||!Number.isFinite(Number(pct)))return null;
+  pct=Number(pct);
+  if(pct>1)pct/=100;
+  return pct>=0&&pct<=1?pct:null;
+}
+
+function renderDefenseHeatmap(data){
+  const svg=$('defenseCourt');
+  const source=data?.heatmap??data?.zones??data?.shotZones??[];
+  const zoneList=Array.isArray(source)?source:Object.entries(source||{}).map(([zone,value])=>({zone,...value}));
+  const lookup=new Map(zoneList.map(item=>[
+    String(item.zone??item.name??item.key??'').toLowerCase().replace(/[^a-z0-9]/g,''),
+    item
+  ]));
+  const zones=[
+    {key:'leftcorner',label:'LEFT CORNER',x:20,y:250,w:145,h:95},
+    {key:'leftwing',label:'LEFT WING',x:20,y:125,w:145,h:125},
+    {key:'leftmidrange',label:'LEFT MID',x:165,y:125,w:90,h:125},
+    {key:'paint',label:'PAINT',x:255,y:125,w:90,h:125},
+    {key:'rightmidrange',label:'RIGHT MID',x:345,y:125,w:90,h:125},
+    {key:'rightwing',label:'RIGHT WING',x:435,y:125,w:145,h:125},
+    {key:'rightcorner',label:'RIGHT CORNER',x:435,y:250,w:145,h:95},
+    {key:'top',label:'TOP',x:165,y:20,w:270,h:105}
+  ];
+  const aliases={
+    leftcorner:['leftcorner','leftcorner3','cornerleft'],
+    leftwing:['leftwing','leftthree','leftabovebreak'],
+    leftmidrange:['leftmidrange','leftmid'],
+    paint:['paint','restrictedarea','inthepaint'],
+    rightmidrange:['rightmidrange','rightmid'],
+    rightwing:['rightwing','rightthree','rightabovebreak'],
+    rightcorner:['rightcorner','rightcorner3','cornerright'],
+    top:['top','topofkey','abovebreak','topthree']
+  };
+  const findZone=key=>aliases[key].map(k=>lookup.get(k)).find(Boolean);
+  const rects=zones.map(z=>{
+    const item=findZone(z.key);
+    const pct=zonePercent(item);
+    const pctText=pct===null?'—':(pct*100).toFixed(1)+'%';
+    const attempts=item?.attempts??item?.fga;
+    const made=item?.made??item?.fgm;
+    const detail=Number.isFinite(Number(attempts))?`${made??'—'}/${attempts} FGA`:'';
+    return `<g>
+      <rect class="heat-zone" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="4" fill="${heatColor(pct)}">
+        <title>${z.label}: ${pctText}${detail?' · '+detail:''}</title>
+      </rect>
+      <text class="heat-zone-label" x="${z.x+z.w/2}" y="${z.y+z.h/2-3}">${z.label}</text>
+      <text class="heat-zone-label" x="${z.x+z.w/2}" y="${z.y+z.h/2+19}" font-size="16">${pctText}</text>
+      ${detail?`<text class="heat-zone-label" x="${z.x+z.w/2}" y="${z.y+z.h/2+36}" font-size="10">${detail}</text>`:''}
+    </g>`;
+  }).join('');
+  svg.innerHTML=`
+    <rect x="8" y="8" width="584" height="354" rx="8" fill="#b7a18b" stroke="#f2dfc9" stroke-width="3"/>
+    ${rects}
+    <path d="M165 125 H435 V345 H165 Z" fill="none" stroke="#f2dfc9" stroke-width="3"/>
+    <path d="M255 345 V275 A45 45 0 0 1 345 275 V345" fill="none" stroke="#f2dfc9" stroke-width="3"/>
+    <path d="M165 125 A135 135 0 0 1 435 125" fill="none" stroke="#f2dfc9" stroke-width="3"/>
+    <circle cx="300" cy="330" r="9" fill="none" stroke="#f2dfc9" stroke-width="3"/>
+    <path d="M270 345 H330" stroke="#f2dfc9" stroke-width="4"/>
+    <path d="M270 345 V320 H330 V345" fill="none" stroke="#f2dfc9" stroke-width="2"/>`;
+  const available=zoneList.some(item=>zonePercent(item)!==null);
+  $('heatmapStatus').textContent=available
+    ?'Opponent field-goal percentage allowed by court zone. Percentages and attempt counts are shown where supplied by the data source.'
+    :'No verified shot-location data available for this team and position. The court is shown without estimated percentages.';
+}
+
+function renderDefenseMetrics(data){
+  defenseData=data;
+  const metrics=data?.metrics||{};
+  renderMetricGroup('defenseMetrics',[
+    ['ptsAllowed','Points allowed vs. position'],
+    ['astAllowed','Assists allowed vs. position'],
+    ['rebAllowed','Rebounds allowed vs. position'],
+    ['threesAllowed','3-pointers allowed vs. position']
+  ],metrics);
+  renderMetricGroup('defensePlaytypeMetrics',[
+    ['pickRollHandler','Pick-and-roll: ball handler'],
+    ['pickRollRollMan','Pick-and-roll: roll man'],
+    ['isolation','Isolation defense'],
+    ['spotUp','Spot-up defense']
+  ],metrics);
+  renderDefenseHeatmap(data);
 }
 
 async function loadDefenseMetrics(){
@@ -892,6 +1020,8 @@ return `<div class="mini">
 }
 
 render();
+renderDefenseMetrics(null);
+setDefenseTab('overview');
 loadSchedule();
 </script>
 </body>
