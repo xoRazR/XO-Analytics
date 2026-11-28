@@ -1,3 +1,4 @@
+
 const { createClient } = require('@supabase/supabase-js');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -40,6 +41,7 @@ module.exports = async (req, res) => {
     const route = req.query.route;
     const ownerEmail = OWNER_EMAIL.trim().toLowerCase();
 
+    // PUBLIC CONFIGURATION
     if (route === 'config') {
       return res.json({
         url: SUPABASE_URL,
@@ -47,6 +49,7 @@ module.exports = async (req, res) => {
       });
     }
 
+    // AUTHENTICATION
     const token = (req.headers.authorization || '')
       .replace(/^Bearer /i, '');
 
@@ -237,6 +240,55 @@ module.exports = async (req, res) => {
       return res.status(405).json({
         error: 'Method not allowed'
       });
+    }
+
+    // ESPN GAME LOG CONNECTION TEST
+    if (
+      route === 'games' &&
+      req.query.espn_test === '1'
+    ) {
+      if (!owner) {
+        return res.status(403).json({
+          error: 'Owner only'
+        });
+      }
+
+      if (req.method !== 'GET') {
+        return res.status(405).json({
+          error: 'Method not allowed'
+        });
+      }
+
+      try {
+        const r = await fetch(
+          'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/3945274/gamelog',
+          {
+            headers: {
+              Accept: 'application/json'
+            },
+            signal: AbortSignal.timeout(8000)
+          }
+        );
+
+        if (!r.ok) {
+          return res.status(502).json({
+            error: 'ESPN returned ' + r.status
+          });
+        }
+
+        const data = await r.json();
+
+        return res.json({
+          connected: true,
+          source: 'ESPN',
+          data
+        });
+
+      } catch {
+        return res.status(502).json({
+          error: 'ESPN connection failed'
+        });
+      }
     }
 
     // NBA DATA API
