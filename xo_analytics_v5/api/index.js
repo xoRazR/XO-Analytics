@@ -33,23 +33,39 @@ function normalizeTeam(value) {
   return TEAM_ALIASES[team] || team;
 }
 
-function normalizePosition(value) {
-  const p = String(value || '').trim().toUpperCase();
+// G / F / C POSITION CLASSIFICATION
 
-  const positions = {
-    PG: 'PG',
-    'POINT GUARD': 'PG',
-    SG: 'SG',
-    'SHOOTING GUARD': 'SG',
-    SF: 'SF',
-    'SMALL FORWARD': 'SF',
-    PF: 'PF',
-    'POWER FORWARD': 'PF',
-    C: 'C',
-    CENTER: 'C'
+function normalizePositions(value) {
+  const raw = String(value || '')
+    .trim()
+    .toUpperCase()
+    .replace(/POINT GUARD/g, 'G')
+    .replace(/SHOOTING GUARD/g, 'G')
+    .replace(/SMALL FORWARD/g, 'F')
+    .replace(/POWER FORWARD/g, 'F')
+    .replace(/\bGUARDS?\b/g, 'G')
+    .replace(/\bFORWARDS?\b/g, 'F')
+    .replace(/\bCENTERS?\b/g, 'C');
+
+  const mapping = {
+    G: 'G',
+    PG: 'G',
+    SG: 'G',
+    F: 'F',
+    SF: 'F',
+    PF: 'F',
+    C: 'C'
   };
 
-  return positions[p] || '';
+  return [...new Set(
+    raw.split(/[^A-Z]+/)
+      .map(p => mapping[p])
+      .filter(Boolean)
+  )];
+}
+
+function normalizePosition(value) {
+  return normalizePositions(value)[0] || '';
 }
 
 async function espnFetch(url) {
@@ -611,6 +627,8 @@ function parseMadeAttempted(value) {
   return { made, attempts };
 }
 
+// OPPONENT BOX SCORES WITH G / F / C GROUPS
+
 function parseOpponentBoxscore(
   summary,
   defendingTeamId,
@@ -692,24 +710,48 @@ function parseOpponentBoxscore(
 
       const rosterPlayer = rosterMap.get(id);
 
-      const position =
-        normalizePosition(
+      const boxPositions = [...new Set([
+        ...normalizePositions(
           row.athlete?.position?.abbreviation
-        ) ||
-        normalizePosition(
+        ),
+        ...normalizePositions(
           row.athlete?.position?.name
-        ) ||
-        normalizePosition(
-          rosterPlayer?.position
-        );
+        )
+      ])];
+
+      const rosterPositions = normalizePositions(
+        rosterPlayer?.position
+      );
+
+      // Prefer the game-specific position.
+      // Preserve explicit hybrid positions when compatible.
+
+      let positions = boxPositions.length
+        ? boxPositions
+        : rosterPositions;
+
+      if (
+        boxPositions.length &&
+        rosterPositions.length > 1 &&
+        boxPositions.every(p => rosterPositions.includes(p))
+      ) {
+        positions = [...new Set([
+          ...boxPositions,
+          ...rosterPositions
+        ])];
+      }
 
       players.set(id, {
         id,
+
         name:
           row.athlete?.displayName ||
           rosterPlayer?.name ||
           '',
-        position,
+
+        position: positions[0] || '',
+        positions,
+
         minutes,
         pts,
         reb,
@@ -728,6 +770,8 @@ function parseOpponentBoxscore(
     players: [...players.values()]
   };
 }
+
+// SHOT LOCATION DATA COLLECTION
 
 function inspectShotData(summary, opponentId, players) {
   const playerMap = new Map(
@@ -781,7 +825,7 @@ function inspectShotData(summary, opponentId, players) {
       continue;
     }
 
-    if (!shooter.position) {
+    if (!shooter.positions?.length) {
       missingPosition++;
       continue;
     }
@@ -796,6 +840,7 @@ function inspectShotData(summary, opponentId, players) {
 
     shotRows.push({
       position: shooter.position,
+      positions: shooter.positions,
       x,
       y,
       made: play.scoringPlay,
@@ -924,7 +969,7 @@ async function collectDefenseGames(team) {
   }
 }
 
-// POSITION-SPECIFIC DEFENSIVE STATISTICS
+// G / F / C DEFENSIVE STATISTICS
 
 async function loadDefenseMetrics(
   abbreviation,
@@ -938,7 +983,7 @@ async function loadDefenseMetrics(
 
   const positionRows = data.games.flatMap(
     game => game.players.filter(
-      p => p.position === position
+      p => p.positions?.includes(position)
     )
   );
 
@@ -982,7 +1027,7 @@ async function loadDefenseMetrics(
   );
 
   const positionShots = allShots.filter(
-    shot => shot.position === position
+    shot => shot.positions?.includes(position)
   );
 
   const shootingPlayCount = data.games.reduce(
@@ -1005,6 +1050,26 @@ async function loadDefenseMetrics(
     0
   );
 
+  const positionNames = {
+    G: 'Guard',
+    F: 'Forward',
+    C: 'Center'
+  };
+
+  const positionCounts = {
+    G: allPlayers.filter(
+      p => p.positions?.includes('G')
+    ).length,
+
+    F: allPlayers.filter(
+      p => p.positions?.includes('F')
+    ).length,
+
+    C: allPlayers.filter(
+      p => p.positions?.includes('C')
+    ).length
+  };
+
   return {
     source:
       'ESPN · ' +
@@ -1014,11 +1079,20 @@ async function loadDefenseMetrics(
       ' recent games · ' +
       positionRows.length +
       ' opposing ' +
-      position +
+      positionNames[position] +
       ' appearances',
 
     team: abbreviation,
     position,
+    positionName: positionNames[position],
+
+    availablePositions: ['G', 'F', 'C'],
+
+    positionCounts,
+
+    positionMethod:
+      'Listed player positions. Hybrid players may qualify for multiple groups. Current roster positions are used when game positions are unavailable.',
+
     updatedAt: data.updatedAt,
 
     gamesLoaded: data.games.length,
@@ -1029,6 +1103,7 @@ async function loadDefenseMetrics(
 
     // Court percentages remain disabled until
     // ESPN coordinate geometry is verified.
+
     heatmap: [],
 
     playTypesAvailable: false,
@@ -1041,10 +1116,23 @@ async function loadDefenseMetrics(
       totalPlayerAppearances: allPlayers.length,
 
       recognizedPositionAppearances:
-        allPlayers.filter(p => p.position).length,
+        allPlayers.filter(
+          p => p.positions?.length
+        ).length,
 
       unclassifiedPlayerAppearances:
-        allPlayers.filter(p => !p.position).length,
+        allPlayers.filter(
+          p => !p.positions?.length
+        ).length,
+
+      hybridPlayerAppearances:
+        allPlayers.filter(
+          p => p.positions?.length > 1
+        ).length,
+
+      guardAppearances: positionCounts.G,
+      forwardAppearances: positionCounts.F,
+      centerAppearances: positionCounts.C,
 
       selectedPositionAppearances:
         positionRows.length,
@@ -1366,7 +1454,7 @@ module.exports = async (req, res) => {
       }
     }
 
-    // LIVE DEFENSIVE DATA ROUTE
+    // LIVE G / F / C DEFENSIVE DATA ROUTE
 
     if (route === 'defense') {
       if (req.method !== 'GET') {
@@ -1377,9 +1465,13 @@ module.exports = async (req, res) => {
 
       const team = normalizeTeam(req.query.team);
 
-      const position = normalizePosition(
+      const requestedPositions = normalizePositions(
         req.query.position
       );
+
+      const position = requestedPositions.length === 1
+        ? requestedPositions[0]
+        : '';
 
       const validTeams = [
         'ATL', 'BOS', 'BKN', 'CHA', 'CHI',
@@ -1396,9 +1488,9 @@ module.exports = async (req, res) => {
         });
       }
 
-      if (!position) {
+      if (!['G', 'F', 'C'].includes(position)) {
         return res.status(400).json({
-          error: 'Select PG, SG, SF, PF or C'
+          error: 'Select G, F or C'
         });
       }
 
@@ -1409,6 +1501,7 @@ module.exports = async (req, res) => {
         );
 
         // Owner-only development diagnostics.
+
         if (
           owner &&
           req.query.debug === '1'
@@ -1495,7 +1588,17 @@ module.exports = async (req, res) => {
 
         const response = {
           source: 'ESPN',
-          player,
+
+          player: {
+            ...player,
+            positionGroup: normalizePosition(
+              player.position
+            ),
+            positionGroups: normalizePositions(
+              player.position
+            )
+          },
+
           updatedAt: new Date().toISOString(),
           gameCount: games.length,
           games,
