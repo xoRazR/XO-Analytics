@@ -1,138 +1,1328 @@
-<!doctype html>
+
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>XO Analytics — NBA Research</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XO Analytics V6</title>
+
 <style>
-:root{--bg:#0b1020;--panel:#121a2d;--panel2:#18233a;--text:#edf3ff;--muted:#8e9bb4;--line:#26334d;--accent:#9be15d;--accent2:#63c7ff;--danger:#ff8e8e;--shadow:0 14px 40px #0003}
-[data-theme="light"]{--bg:#f3f6fb;--panel:#fff;--panel2:#edf2f9;--text:#182238;--muted:#65738b;--line:#dce4ef;--accent:#287a3d;--accent2:#176caa;--danger:#b83e4b;--shadow:0 10px 28px #1a2b4510}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
-.app{max-width:1400px;margin:auto;padding:24px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}.brand{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;color:#07101a;font-weight:1000;font-size:18px}.brand h1{font-size:20px;margin:0;letter-spacing:.02em}.brand small{color:var(--muted)}button,input,select{font:inherit}button{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:10px 13px;border-radius:11px;cursor:pointer}button:hover{border-color:var(--accent2)}button.active,.primary{background:var(--accent);color:#102014;border-color:transparent;font-weight:800}.top-actions{display:flex;gap:8px;align-items:center}.layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow)}.sidebar{padding:18px;height:max-content;position:sticky;top:16px}.eyebrow{font-size:11px;letter-spacing:.13em;color:var(--muted);font-weight:800;text-transform:uppercase}.search{display:flex;gap:8px;margin:10px 0 14px}.search input{min-width:0;width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:11px;color:var(--text);outline:none}.suggestions{display:flex;flex-wrap:wrap;gap:7px}.chip{font-size:12px;padding:7px 9px;border-radius:99px}.nav{display:grid;gap:6px;margin-top:24px}.nav button{text-align:left;background:transparent;border-color:transparent;color:var(--muted)}.nav button.active{background:var(--panel2);color:var(--text);border-color:var(--line)}.note{font-size:12px;color:var(--muted);margin-top:18px}.main{min-width:0}.hero{padding:22px;display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:16px}.player h2{font-size:28px;margin:2px 0}.player p{margin:0;color:var(--muted)}.tag{display:inline-flex;padding:5px 9px;border-radius:99px;background:var(--panel2);color:var(--accent2);font-size:12px;font-weight:700;margin-right:6px}.cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}.metric{padding:16px}.metric .value{font-size:27px;font-weight:850;margin:4px 0}.metric .label{font-size:12px;color:var(--muted)}.metric .sub{font-size:12px;color:var(--accent)}.content-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(280px,.75fr);gap:16px;margin-bottom:16px}.section{padding:18px;min-width:0}.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.section h3{font-size:16px;margin:0}.tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button{font-size:12px;padding:7px 10px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px}th{text-align:left;color:var(--muted);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.06em}td,th{padding:11px 9px;border-bottom:1px solid var(--line)}tbody tr:last-child td{border-bottom:0}.good{color:var(--accent);font-weight:800}.muted{color:var(--muted)}.court-wrap{background:var(--panel2);border:1px solid var(--line);border-radius:13px;padding:10px}.court{width:100%;display:block}.zone-list{display:grid;gap:10px;margin-top:12px}.zone{display:grid;grid-template-columns:1fr auto;gap:5px;font-size:12px}.bar{height:7px;background:var(--line);border-radius:9px;overflow:hidden;grid-column:1/-1}.bar i{height:100%;display:block;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:9px}.split{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mini{background:var(--panel2);padding:12px;border-radius:12px}.mini b{font-size:20px;display:block}.mini small{color:var(--muted)}.game-list{display:grid;gap:9px}.game{display:flex;justify-content:space-between;align-items:center;padding:11px;background:var(--panel2);border-radius:11px;gap:12px}.game b{font-size:13px}.game small{display:block;color:var(--muted)}.status{font-size:11px;color:var(--accent);font-weight:800}.warning{border:1px solid #c48a3a55;background:#c48a3a12;padding:12px 14px;border-radius:12px;color:var(--muted);font-size:12px;margin-bottom:16px}.warning strong{color:var(--text)}.full{margin-bottom:16px}.line-row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.line-row input,.line-row select{background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:9px}.hit{font-size:28px;font-weight:850;color:var(--accent)}.foot{color:var(--muted);font-size:11px;text-align:center;padding:18px}.hide{display:none!important}
-@media(max-width:900px){.layout{grid-template-columns:1fr}.sidebar{position:static}.nav{grid-template-columns:repeat(3,1fr);margin-top:14px}.cards{grid-template-columns:repeat(2,1fr)}.content-grid{grid-template-columns:1fr}}
-@media(max-width:560px){.app{padding:13px}.top{align-items:flex-start}.brand h1{font-size:17px}.hero{align-items:flex-start;flex-direction:column}.cards{gap:8px}.metric{padding:12px}.metric .value{font-size:23px}.top-actions button{font-size:12px;padding:8px}.nav{grid-template-columns:repeat(2,1fr)}}
-.player-picker{display:grid;gap:6px;margin:0 0 16px}.player-picker select{width:100%;min-width:0;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px;cursor:pointer}.player-picker select:focus{outline:2px solid var(--accent2);outline-offset:2px}.autocomplete{position:relative}.player-results{position:absolute;top:100%;left:0;right:0;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}.player-results[hidden]{display:none}.player-results button{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;border:0;border-radius:0;background:var(--panel);gap:8px}.player-results button:hover,.player-results button[aria-selected="true"]{background:var(--panel2);color:var(--accent)}.player-results small{color:var(--muted)}.no-results{padding:12px;color:var(--muted);font-size:12px}</style>
-</head>
-<body>
-<div class="app" id="app">
-<header class="top">
- <div class="brand"><div class="logo">XO</div><div><h1>XO ANALYTICS</h1><small>NBA player research workspace</small></div></div>
- <div class="top-actions"><span class="tag">2026–27 season</span><button id="themeBtn" onclick="toggleTheme()">☀ Light mode</button></div>
-</header>
-<div class="layout">
-<aside class="panel sidebar">
- <div class="eyebrow">Player lookup</div>
- <div class="autocomplete"><div class="search"><input id="playerSearch" placeholder="Start typing a player…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="playerResults" aria-expanded="false"><button class="primary" onclick="loadPlayer()">Go</button></div><div id="playerResults" class="player-results" role="listbox" hidden></div></div>
- <div class="eyebrow">Quick picks</div><div class="suggestions" id="suggestions"></div>
- <nav class="nav"><button class="active" onclick="showTab('overview',this)">▦ Overview</button><button onclick="showTab('logs',this)">▤ Game logs</button><button onclick="showTab('defense',this)">⌗ Court map</button><button onclick="showTab('matchups',this)">⇄ Matchups</button><button onclick="showTab('availability',this)">✚ Availability</button></nav>
- <p class="note">BALLDONTLIE player search and schedule; experimental ESPN statistics. Active roster status not verified.</p>
-</aside>
-<main class="main">
- <div class="warning"><strong>Data status: demo mode.</strong> This first version has interactive sample player logs and analysis. Live NBA stats, injury reports and authenticated private hosting require a data provider and a secure backend; no real-time feed is connected yet.</div>
- <section class="panel hero">
-  <div class="player"><span class="tag" id="teamTag">BOS · Forward</span><span class="tag" id="oppTag">Next: ORL</span><h2 id="playerName">Jayson Tatum</h2><p id="playerMeta">Boston Celtics · Sample player profile</p></div>
-  <div><div class="eyebrow">Next matchup</div><h3 id="nextGame" style="margin:4px 0">BOS vs ORL</h3><p class="muted" id="gameTime" style="margin:0">Nov 29 · 4:00 PM ET · sample schedule</p></div>
- </section>
- <div id="overview">
-  <div class="cards" id="metrics"></div>
-  <div class="content-grid">
-   <section class="panel section"><div class="section-head"><h3>Last 10 games</h3><div class="tabs" id="statTabs"></div></div><div class="table-wrap"><table><thead><tr><th>Date</th><th>Opponent</th><th>PTS</th><th>REB</th><th>AST</th><th>MIN</th></tr></thead><tbody id="logRows"></tbody></table></div></section>
-   <section class="panel section"><div class="section-head"><h3>Opponent defensive profile</h3><span class="tag" id="defTeam">ORL</span></div><div class="court-wrap"><svg class="court" viewBox="0 0 320 250" role="img" aria-label="Illustrative half-court defensive zones"><rect x="8" y="8" width="304" height="234" rx="5" fill="#c68b55" stroke="#f4d2a9" stroke-width="2"/><path d="M8 220H312 M92 8V220 M228 8V220 M92 220V145 A68 68 0 0 1 228 145 V220 M126 220V190H194V220 M160 190V220" fill="none" stroke="#fff1d9" stroke-width="2"/><circle cx="160" cy="42" r="17" fill="none" stroke="#fff1d9" stroke-width="2"/><path d="M126 220 A34 34 0 0 1 194 220" fill="none" stroke="#fff1d9" stroke-width="2"/><rect x="122" y="170" width="76" height="50" fill="#ef6b6b" opacity=".26"/><rect x="12" y="12" width="76" height="92" fill="#63c7ff" opacity=".18"/><rect x="232" y="12" width="76" height="92" fill="#9be15d" opacity=".22"/><text x="160" y="150" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">PAINT</text><text x="48" y="58" text-anchor="middle" fill="#fff" font-size="10">LEFT WING</text><text x="272" y="58" text-anchor="middle" fill="#fff" font-size="10">RIGHT WING</text><text x="160" y="28" text-anchor="middle" fill="#fff" font-size="9">TOP</text></svg></div><div class="zone-list" id="zones"></div><p class="note">Illustrative zone breakdown only. Connect opponent shot-location data for accurate allowed points by court area.</p></section>
-  </div>
-  <div class="content-grid">
-   <section class="panel section"><div class="section-head"><h3>Over / under tracker</h3><span class="tag">Data unavailable</span></div><div class="line-row"><select id="betStat" onchange="updateHit()"><option value="pts">Points</option><option value="reb">Rebounds</option><option value="ast">Assists</option><option value="threes">3-pointers</option></select><input id="betLine" type="number" value="25.5" step=".5" style="width:95px" oninput="updateHit()"><button onclick="setLine(20.5)">20.5</button><button onclick="setLine(25.5)">25.5</button><button onclick="setLine(30.5)">30.5</button></div><div class="split" style="margin-top:14px"><div class="mini"><small>Over hits</small><b class="hit" id="overHits">—</b><small id="overPct">—</small></div><div class="mini"><small>Under / equal</small><b id="underHits">—</b><small id="underPct">—</small></div></div><p class="note">Player game logs are required to calculate hit rates.</p></section>
-   <section class="panel section"><div class="section-head"><h3>Vs. upcoming opponent</h3><span class="tag" id="vsTeam">ORL</span></div><div class="split"><div class="mini"><small>Prior meetings</small><b>3</b><small>Illustrative sample</small></div><div class="mini"><small>Avg. points</small><b>26.3</b><small>Illustrative sample</small></div><div class="mini"><small>Avg. rebounds</small><b>7.0</b><small>Illustrative sample</small></div><div class="mini"><small>Avg. assists</small><b>5.7</b><small>Illustrative sample</small></div></div></section>
-  </div>
- </div>
- <section id="logs" class="panel section hide full"><div class="section-head"><h3>Game log explorer</h3><span class="tag">Data unavailable</span></div><div class="tabs" id="logTabs"></div><div style="height:220px;display:flex;align-items:end;gap:8px;padding:14px 4px 4px;border-bottom:1px solid var(--line)" id="chart"></div><div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Game</th><th>Opponent</th><th>PTS</th><th>REB</th><th>AST</th><th>3PM</th><th>STL</th><th>BLK</th><th>MIN</th></tr></thead><tbody id="fullRows"></tbody></table></div></section>
- <section id="defense" class="panel section hide full"><div class="section-head"><h3>Defensive court map</h3><span class="tag">Opponent: <span id="defTeam2">ORL</span></span></div><p class="muted">This court illustrates the structure of the shot-zone report. Real zone values need opponent shot-location data for the selected season and date range.</p><div class="content-grid"><div class="court-wrap"><svg class="court" viewBox="0 0 320 250"><rect x="8" y="8" width="304" height="234" rx="5" fill="#c68b55" stroke="#f4d2a9" stroke-width="2"/><path d="M8 220H312 M92 8V220 M228 8V220 M92 220V145 A68 68 0 0 1 228 145 V220 M126 220V190H194V220 M160 190V220" fill="none" stroke="#fff1d9" stroke-width="2"/><circle cx="160" cy="42" r="17" fill="none" stroke="#fff1d9" stroke-width="2"/><rect x="125" y="150" width="70" height="70" fill="#ff7777" opacity=".35"/><rect x="12" y="12" width="76" height="92" fill="#63c7ff" opacity=".3"/><rect x="232" y="12" width="76" height="92" fill="#9be15d" opacity=".3"/><text x="160" y="183" fill="white" font-size="11" text-anchor="middle">PAINT</text><text x="50" y="55" fill="white" font-size="10" text-anchor="middle">LEFT</text><text x="270" y="55" fill="white" font-size="10" text-anchor="middle">RIGHT</text></svg></div><div><div class="zone-list" id="zones2"></div><div class="note">Suggested data dimensions: opponent points allowed per shot, opponent FG% allowed, opponent attempts allowed, league percentile, and sample size per zone.</div></div></div></section>
- <section id="matchups" class="panel section hide full"><div class="section-head"><h3>Upcoming NBA matchups</h3><span class="tag">Schedule snapshot</span></div><div class="game-list" id="upcoming"></div><p class="note">Schedule from BALLDONTLIE, up to 100 games for the next seven UTC dates.</p></section>
- <section id="availability" class="panel section hide full"><div class="section-head"><h3>Injuries & starting lineups</h3><span class="tag">Not connected</span></div><div class="warning"><strong>Live availability feed required.</strong> This panel intentionally does not guess injury status or starting lineups.</div><div class="split"><div class="mini"><small>Player status</small><b>Unverified</b><small>Awaiting official/team feed</small></div><div class="mini"><small>Starting role</small><b>Unverified</b><small>Awaiting confirmed lineup</small></div></div><p class="note">A production version should display source, last-updated timestamp, status (out / doubtful / questionable / probable), and confirmed starters separately.</p></section>
-</main></div><div class="foot">XO Analytics · Personal research prototype · Not betting advice</div></div>
-<script>
-const sample={
-"jayson tatum":{name:"Jayson Tatum",team:"BOS",position:"Forward",opp:"ORL",next:"BOS vs ORL",time:"Nov 29 · 4:00 PM ET",games:[
-["Nov 27","ATL",28,8,5,3,1,0,36],["Nov 25","MIA",31,9,6,4,1,1,37],["Nov 23","POR",24,7,4,2,0,1,35],["Nov 21","NYK",33,6,7,5,2,0,38],["Nov 19","CLE",21,11,3,1,1,0,34],["Nov 17","CHI",29,8,8,3,0,1,36],["Nov 15","TOR",26,5,5,2,1,0,35],["Nov 13","MIL",35,10,4,4,2,1,39],["Nov 11","DET",19,7,6,1,0,0,32],["Nov 09","PHI",27,9,7,3,1,1,36]]},
-"nikola jokic":{name:"Nikola Jokic",team:"DEN",position:"Center",opp:"TOR",next:"DEN @ TOR",time:"Nov 29 · 6:00 PM ET",games:[
-["Nov 27","UTA",30,13,11,1,2,1,36],["Nov 25","DAL",26,12,10,2,1,0,34],["Nov 23","LAL",28,15,9,1,1,1,37],["Nov 21","PHX",34,10,12,2,2,0,38],["Nov 19","GSW",22,14,8,0,1,1,33],["Nov 17","SAC",31,11,13,1,0,1,36],["Nov 15","HOU",25,16,7,1,2,2,35],["Nov 13","MEM",29,12,10,0,1,0,37],["Nov 11","MIN",24,9,12,1,1,1,34],["Nov 09","OKC",33,14,8,2,2,1,38]]},
-"stephen curry":{name:"Stephen Curry",team:"GSW",position:"Guard",opp:"LAC",next:"LAC @ GSW",time:"Nov 29 · 8:30 PM ET",games:[
-["Nov 27","POR",27,4,6,5,1,0,34],["Nov 25","SAC",32,3,7,6,2,0,36],["Nov 23","UTA",24,5,8,4,1,0,33],["Nov 21","LAL",29,4,5,5,0,0,35],["Nov 19","PHX",18,3,9,3,2,0,31],["Nov 17","DEN",35,6,4,7,1,0,37],["Nov 15","MIN",26,5,6,4,1,0,34],["Nov 13","OKC",31,4,7,6,0,0,36],["Nov 11","HOU",22,3,5,4,1,0,32],["Nov 09","DAL",28,5,8,5,2,0,35] ]},
-"luka doncic":{name:"Luka Doncic",team:"LAL",position:"Guard",opp:"MEM",next:"LAL @ MEM",time:"Nov 29 · 4:00 PM ET",games:[
-["Nov 27","SAS",29,8,9,3,1,0,36],["Nov 25","UTA",34,9,11,4,2,0,38],["Nov 23","PHX",27,7,10,3,1,0,35],["Nov 21","DEN",31,10,8,2,1,1,37],["Nov 19","GSW",25,8,12,3,0,0,34],["Nov 17","HOU",36,9,9,5,2,0,39],["Nov 15","SAC",22,6,11,2,1,0,33],["Nov 13","MIN",30,11,7,3,0,1,36],["Nov 11","OKC",28,8,10,4,2,0,35],["Nov 09","POR",33,7,8,3,1,0,37]]}
-};
-let current="jayson tatum",selectedStat="pts",theme="dark";
-const statDefs={pts:["Points",2],reb:["Rebounds",3],ast:["Assists",4],threes:["3-pointers",5],stl:["Steals",6],blk:["Blocks",7],min:["Minutes",8]};
-const $=id=>document.getElementById(id);
-function player(){return sample[current]}
-function vals(key){return player().games.map(g=>g[statDefs[key][1]])}
-function avg(a){return (a.reduce((x,y)=>x+y,0)/a.length).toFixed(1)}
-const normalize=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
-let matches=[],active=-1;
-function closeResults(){ $("playerResults").hidden=true; $("playerSearch").setAttribute("aria-expanded","false"); $("playerSearch").removeAttribute("aria-activedescendant"); active=-1; }
-function showResults(){const q=normalize($("playerSearch").value); matches=Object.keys(sample).filter(k=>q.split(/\s+/).every(t=>normalize(sample[k].name).includes(t))).sort((a,b)=>sample[a].name.localeCompare(sample[b].name));active=-1;const box=$("playerResults");box.replaceChildren();matches.forEach((k,i)=>{const btn=document.createElement("button");btn.type="button";btn.id="player-option-"+i;btn.setAttribute("role","option");btn.setAttribute("aria-selected","false");btn.textContent=sample[k].name;const team=document.createElement("small");team.textContent=sample[k].team;btn.append(team);btn.onclick=()=>choose(k);box.append(btn)});if(!matches.length){const msg=document.createElement("div");msg.className="no-results";msg.textContent="No matching demo players";box.append(msg)}box.hidden=false;$("playerSearch").setAttribute("aria-expanded","true");$("playerSearch").removeAttribute("aria-activedescendant");}
-function loadPlayer(){if($("playerResults").hidden)showResults();if(matches.length)choose(matches[Math.max(0,active)]);}
-function render(){let p=player();$("playerName").textContent=p.name;$("teamTag").textContent=p.team+" · "+p.position;$("oppTag").textContent="Next: "+p.opp;$("playerMeta").textContent=p.team+" · Sample player profile";$("nextGame").textContent=p.next;$("gameTime").textContent=p.time+" · sample schedule";$("defTeam").textContent=p.opp;$("defTeam2").textContent=p.opp;$("vsTeam").textContent=p.opp;
-$("metrics").innerHTML=[["Points", "pts"],["Rebounds","reb"],["Assists","ast"],["3-pointers","threes"]].map(([label,key])=>`<div class="panel metric"><div class="label">${label} · L10 avg</div><div class="value">${avg(vals(key))}</div><div class="sub">Data unavailable games</div></div>`).join("");
-$("statTabs").innerHTML=Object.entries(statDefs).slice(0,6).map(([k,v])=>`<button class="${selectedStat===k?'active':''}" onclick="selectStat('${k}')">${v[0]}</button>`).join("");
-$("logTabs").innerHTML=Object.entries(statDefs).map(([k,v])=>`<button class="${selectedStat===k?'active':''}" onclick="selectStat('${k}')">${v[0]}</button>`).join("");
-$("logRows").innerHTML=p.games.slice(0,5).map(g=>`<tr><td>${g[0]}</td><td>${g[1]}</td><td>${g[2]}</td><td>${g[3]}</td><td>${g[4]}</td><td>${g[8]}</td></tr>`).join("");
-$("fullRows").innerHTML=p.games.map(g=>`<tr><td>${g[0]}</td><td>${g[1]}</td>${g.slice(2).map(v=>`<td>${v}</td>`).join("")}</tr>`).join("");
-const zones=[["Paint",34],["Left corner 3",18],["Right corner 3",22],["Above-break 3",27],["Mid-range",15]];
-const zoneHtml=zones.map(([n,v])=>`<div class="zone"><span>${n}</span><b>${v} pts / game</b><div class="bar"><i style="width:${v/40*100}%"></i></div></div>`).join("");$("zones").innerHTML=zoneHtml;$("zones2").innerHTML=zoneHtml;
-updateHit();drawChart();$("suggestions").innerHTML=Object.values(sample).map(p=>`<button class="chip" onclick="choose('${p.name.toLowerCase()}')">${p.name.split(" ").slice(-1)[0]}</button>`).join("");
+:root {
+  --bg:#080e19;
+  --panel:#101b2d;
+  --surface:#142238;
+  --text:#f1f5ff;
+  --muted:#92a3bc;
+  --border:#30435e;
+  --green:#b4ff46;
+  --red:#ff526b;
+  --blue:#75baff;
 }
-function choose(k){closeResults();current=k;$("playerSearch").value=sample[k].name;render()}
-function selectStat(k){selectedStat=k;$("statTabs").querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.textContent===statDefs[k][0]));$("logTabs").querySelectorAll("button").forEach(b=>b.classList.toggle("active",b.textContent===statDefs[k][0]));drawChart()}
-function drawChart(){let a=vals(selectedStat),max=Math.max(...a,1);$("chart").innerHTML=a.map((v,i)=>`<div style="flex:1;display:flex;flex-direction:column;justify-content:end;align-items:center;gap:6px;height:100%"><b style="font-size:11px">${v}</b><div style="width:100%;max-width:44px;height:${v/max*72}%;min-height:4px;background:linear-gradient(180deg,var(--accent2),var(--accent));border-radius:7px 7px 2px 2px"></div><small class="muted">${10-i}</small></div>`).join("")}
-function updateHit(){let k=$("betStat").value,line=Number($("betLine").value||0),a=vals(k),over=a.filter(v=>v>line).length,under=a.length-over;$("overHits").textContent=over+"/10";$("overPct").textContent=(over*10)+"% of sample games";$("underHits").textContent=under+"/10";$("underPct").textContent=(under*10)+"% of sample games"}
-function setLine(v){$("betLine").value=v;updateHit()}
-function showTab(id,btn){["overview","logs","defense","matchups","availability"].forEach(x=>$(x).classList.toggle("hide",x!==id));document.querySelectorAll(".nav button").forEach(b=>b.classList.remove("active"));btn.classList.add("active")}
-function toggleTheme(){theme=theme==="dark"?"light":"dark";document.documentElement.dataset.theme=theme==="light"?"light":"";$("themeBtn").textContent=theme==="dark"?"☀ Light mode":"☾ Dark mode"}
-$("upcoming").innerHTML=[["ORL @ WAS","Nov 28 · 5:00 PM ET"],["BKN @ CHA","Nov 28 · 6:00 PM ET"],["OKC @ MIL","Nov 28 · 8:00 PM ET"],["PHI @ HOU","Nov 28 · 8:30 PM ET"],["BOS @ SAS","Nov 29 · 4:00 PM ET"],["LAC @ GSW","Nov 29 · 8:30 PM ET"]].map(g=>`<div class="game"><div><b>${g[0]}</b><small>${g[1]}</small></div><span class="status">Scheduled · demo</span></div>`).join("");
-const search=$("playerSearch");search.addEventListener("input",showResults);search.addEventListener("focus",showResults);search.addEventListener("keydown",e=>{if(e.key==="Escape"){closeResults();return}if(e.key==="Enter"){e.preventDefault();loadPlayer();return}if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if($("playerResults").hidden)showResults();if(!matches.length)return;active=active<0?(e.key==="ArrowDown"?0:matches.length-1):(active+(e.key==="ArrowDown"?1:-1)+matches.length)%matches.length;$("playerResults").querySelectorAll("button").forEach((b,i)=>b.setAttribute("aria-selected",String(i===active)));search.setAttribute("aria-activedescendant","player-option-"+active)}});document.addEventListener("click",e=>{if(!e.target.closest(".autocomplete"))closeResults()});
+
+[data-theme="light"] {
+  --bg:#eaf0f7;
+  --panel:#ffffff;
+  --surface:#f0f4fa;
+  --text:#17243a;
+  --muted:#65758c;
+  --border:#cbd6e5;
+  --green:#318331;
+  --red:#cf344c;
+  --blue:#246cb4;
+}
+
+* {box-sizing:border-box}
+
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font:14px Arial,Helvetica,sans-serif;
+}
+
+button,input,select {
+  font:inherit;
+  color:var(--text);
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:8px;
+  padding:8px 12px;
+}
+
+button {cursor:pointer}
+button:hover {border-color:var(--green)}
+button.active {
+  background:var(--green);
+  color:#101b12;
+  font-weight:bold;
+}
+
+.app {
+  padding:12px;
+  max-width:2200px;
+  margin:auto;
+}
+
+header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20px;
+  padding:6px 8px 14px;
+}
+
+.brand {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  white-space:nowrap;
+}
+
+.logo {
+  color:var(--green);
+  font-size:44px;
+  font-weight:1000;
+  font-style:italic;
+  letter-spacing:-5px;
+}
+
+.brand h1 {
+  margin:0;
+  font-size:24px;
+  letter-spacing:1px;
+}
+
+.brand small {
+  color:var(--muted);
+  letter-spacing:5px;
+  font-size:10px;
+}
+
+.search {
+  position:relative;
+  width:40%;
+}
+
+.search input {
+  width:100%;
+  padding:12px 16px;
+}
+
+.results {
+  position:absolute;
+  top:100%;
+  width:100%;
+  z-index:100;
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:10px;
+  overflow:auto;
+  max-height:320px;
+  box-shadow:0 15px 40px #0005;
+}
+
+.results button {
+  display:flex;
+  width:100%;
+  justify-content:space-between;
+  border:0;
+  border-radius:0;
+  padding:13px;
+}
+
+.results[hidden] {display:none}
+
+.panel {
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:13px;
+  overflow:hidden;
+  min-width:0;
+  box-shadow:0 4px 16px #0002;
+}
+
+.hero {
+  display:grid;
+  grid-template-columns:1.5fr repeat(4,1fr) .55fr;
+  gap:12px;
+  align-items:center;
+  padding:14px;
+  margin-bottom:12px;
+  background:
+    radial-gradient(ellipse at left,#54238a33,transparent 55%),
+    var(--panel);
+}
+
+.profile {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+}
+
+.headshot {
+  width:110px;
+  height:100px;
+  object-fit:contain;
+}
+
+.team-logo {
+  width:65px;
+  height:65px;
+  object-fit:contain;
+}
+
+.profile h2 {
+  font-size:25px;
+  margin:0 0 7px;
+}
+
+.muted {color:var(--muted)}
+.green {color:var(--green)}
+.red {color:var(--red)}
+
+.metric {
+  text-align:center;
+  border:1px solid var(--border);
+  background:var(--surface);
+  padding:15px 8px;
+  border-radius:10px;
+}
+
+.metric strong {
+  display:block;
+  font-size:36px;
+  color:var(--green);
+  margin:7px 0;
+}
+
+.metric small {color:var(--muted)}
+
+.opponent {text-align:center}
+
+.dashboard {
+  display:grid;
+  grid-template-columns:1.35fr 1fr 1fr;
+  gap:12px;
+}
+
+.column {
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  min-width:0;
+}
+
+.heading {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:12px;
+  border-bottom:1px solid var(--border);
+  background:var(--surface);
+}
+
+.heading h3 {
+  margin:0;
+  font-size:15px;
+}
+
+.heading h3 span {
+  color:var(--green);
+  margin-right:5px;
+}
+
+.content {padding:12px}
+
+.filters {
+  display:flex;
+  gap:4px;
+  flex-wrap:wrap;
+}
+
+.filters button {
+  font-size:11px;
+  padding:5px 9px;
+}
+
+.controls {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+
+.controls input {width:85px}
+
+.chart {
+  width:100%;
+  height:230px;
+  display:block;
+  margin:10px 0;
+}
+
+.summary {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+}
+
+.summary div,.mini {
+  text-align:center;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:9px;
+  padding:10px 5px;
+}
+
+.summary strong,.mini strong {
+  display:block;
+  font-size:24px;
+  margin:5px 0;
+}
+
+.summary small,.mini small {
+  color:var(--muted);
+  font-size:11px;
+}
+
+.matchup-stats {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:7px;
+}
+
+.table-wrap {
+  max-height:210px;
+  overflow:auto;
+  scrollbar-width:thin;
+}
+
+table {
+  border-collapse:collapse;
+  width:100%;
+  font-size:12px;
+  white-space:nowrap;
+}
+
+td,th {
+  padding:7px 8px;
+  text-align:center;
+  border-bottom:1px solid var(--border);
+}
+
+th {
+  color:var(--muted);
+  font-size:10px;
+  background:var(--surface);
+  position:sticky;
+  top:0;
+}
+
+tr:hover td {background:var(--surface)}
+
+.note {
+  color:var(--muted);
+  font-size:11px;
+  line-height:1.5;
+  margin:8px 0 0;
+}
+
+.court {
+  width:100%;
+  max-height:180px;
+}
+
+.tracker {
+  display:grid;
+  grid-template-columns:repeat(5,1fr);
+  gap:5px;
+  margin-top:10px;
+}
+
+.tracker .mini strong {font-size:19px}
+
+.game {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:10px;
+  border:1px solid var(--border);
+  border-radius:8px;
+  background:var(--surface);
+  margin-bottom:7px;
+}
+
+.game img {
+  width:32px;
+  height:32px;
+  object-fit:contain;
+}
+
+.game small {
+  display:block;
+  color:var(--muted);
+  margin-top:5px;
+}
+
+.schedule {
+  max-height:150px;
+  overflow:auto;
+}
+
+.availability {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+}
+
+footer {
+  display:flex;
+  justify-content:space-between;
+  color:var(--muted);
+  font-size:11px;
+  padding:12px 4px 0;
+  gap:10px;
+}
+
+@media(min-width:1200px) and (max-height:950px) {
+  .chart {height:190px}
+  .table-wrap {max-height:170px}
+  .hero {padding:9px}
+  .metric {padding:9px}
+  .content {padding:9px}
+  .heading {padding:9px}
+  .court {max-height:150px}
+}
+
+@media(max-width:1199px) {
+  .dashboard {grid-template-columns:1fr 1fr}
+  .column:last-child {grid-column:1/-1}
+  .hero {grid-template-columns:repeat(4,1fr)}
+  .profile {grid-column:span 3}
+}
+
+@media(max-width:700px) {
+  header {flex-wrap:wrap}
+  .search {width:100%;order:3}
+  .dashboard {grid-template-columns:1fr}
+  .hero {grid-template-columns:repeat(2,1fr)}
+  .profile {grid-column:1/-1}
+  .opponent {grid-column:1/-1}
+  .metric strong {font-size:28px}
+  .column:last-child {grid-column:auto}
+  footer {flex-direction:column}
+}
+</style>
+</head>
+
+<body>
+<div class="app">
+
+<header>
+  <div class="brand">
+    <div class="logo">XO</div>
+    <div>
+      <h1>XO ANALYTICS</h1>
+      <small>NBA RESEARCH</small>
+    </div>
+  </div>
+
+  <div class="search">
+    <input id="search"
+      placeholder="Search any NBA player..."
+      autocomplete="off">
+    <div id="results" class="results" hidden></div>
+  </div>
+
+  <button id="themeBtn">☀ Light mode</button>
+</header>
+
+<section class="panel hero">
+  <div class="profile">
+    <img id="headshot" class="headshot" alt="" hidden>
+    <div>
+      <h2 id="playerName">Select a player</h2>
+      <div id="playerMeta" class="muted">NBA player research</div>
+      <p id="nextOpponent" class="green">Next opponent: —</p>
+    </div>
+  </div>
+
+  <div class="metric">
+    <small>PTS · L10</small>
+    <strong id="avgPts">—</strong>
+  </div>
+
+  <div class="metric">
+    <small>REB · L10</small>
+    <strong id="avgReb">—</strong>
+  </div>
+
+  <div class="metric">
+    <small>AST · L10</small>
+    <strong id="avgAst">—</strong>
+  </div>
+
+  <div class="metric">
+    <small>PRA · L10</small>
+    <strong id="avgPra">—</strong>
+  </div>
+
+  <div class="opponent">
+    <img id="oppLogo" class="team-logo" alt="" hidden>
+    <div id="oppName" class="muted">Opponent</div>
+  </div>
+</section>
+
+<div class="dashboard">
+
+<!-- LEFT COLUMN -->
+<div class="column">
+
+<section class="panel">
+  <div class="heading">
+    <h3><span>▥</span> Player Performance</h3>
+    <div class="filters" id="filters">
+      <button data-range="5">L5</button>
+      <button data-range="10" class="active">L10</button>
+      <button data-range="20">L20</button>
+      <button data-range="season">Season</button>
+      <button data-range="h2h">H2H</button>
+    </div>
+  </div>
+
+  <div class="content">
+    <div class="controls">
+      <select id="stat"></select>
+      <label for="line">Line:</label>
+      <input id="line" type="number" step=".5" value="25.5">
+      <small class="green">● Over</small>
+      <small class="red">● Under</small>
+    </div>
+
+    <svg id="chart" class="chart"
+      viewBox="0 0 600 240"
+      role="img"
+      aria-label="Player performance chart">
+    </svg>
+
+    <div class="summary">
+      <div>
+        <small>Over hits</small>
+        <strong id="over" class="green">—</strong>
+        <small id="overPct">—</small>
+      </div>
+      <div>
+        <small>Under hits</small>
+        <strong id="under" class="red">—</strong>
+        <small id="underPct">—</small>
+      </div>
+      <div>
+        <small>Average</small>
+        <strong id="average">—</strong>
+        <small id="pushes">Pushes: —</small>
+      </div>
+    </div>
+    <p class="note" id="logStatus">Search for a player to begin.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="heading">
+    <h3><span>▤</span> Recent Game Logs</h3>
+    <small class="muted" id="gameCount">0 games</small>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th><th>OPP</th><th>MIN</th>
+          <th>PTS</th><th>REB</th><th>AST</th>
+          <th>PRA</th><th>3PM</th>
+        </tr>
+      </thead>
+      <tbody id="recentRows"></tbody>
+    </table>
+  </div>
+</section>
+
+</div>
+
+<!-- MIDDLE COLUMN -->
+<div class="column">
+
+<section class="panel">
+  <div class="heading">
+    <h3><span>⇄</span> <span id="vsTitle">Opponent History</span></h3>
+    <small class="muted">3 seasons</small>
+  </div>
+
+  <div class="content">
+    <div class="matchup-stats">
+      <div class="mini">
+        <small>Meetings</small>
+        <strong id="meetings">—</strong>
+      </div>
+      <div class="mini">
+        <small>Avg Points</small>
+        <strong id="vsPts">—</strong>
+      </div>
+      <div class="mini">
+        <small>Avg Rebounds</small>
+        <strong id="vsReb">—</strong>
+      </div>
+      <div class="mini">
+        <small>Avg Assists</small>
+        <strong id="vsAst">—</strong>
+      </div>
+      <div class="mini">
+        <small>Avg PRA</small>
+        <strong id="vsPra">—</strong>
+      </div>
+      <div class="mini">
+        <small>Over line</small>
+        <strong id="vsOver" class="green">—</strong>
+      </div>
+    </div>
+    <p id="historyStatus" class="note">Select a player.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="heading">
+    <h3><span>◷</span> Matchup History</h3>
+    <select id="opponentSelect">
+      <option value="">Next opponent</option>
+    </select>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th><th>OPP</th><th>PTS</th>
+          <th>REB</th><th>AST</th><th>PRA</th>
+          <th>Line</th>
+        </tr>
+      </thead>
+      <tbody id="historyRows"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="heading">
+    <h3><span>◎</span> Over / Under Tracker</h3>
+  </div>
+  <div class="content">
+    <div class="controls">
+      <span id="trackerStat">Points</span>
+      <span class="muted">Line:</span>
+      <strong id="trackerLine">25.5</strong>
+    </div>
+    <div class="tracker" id="tracker"></div>
+    <p class="note">
+      Historical over rates. Pushes counted separately.
+    </p>
+  </div>
+</section>
+
+</div>
+
+<!-- RIGHT COLUMN -->
+<div class="column">
+
+<section class="panel">
+  <div class="heading">
+    <h3><span>⌗</span> Defensive Shot Map</h3>
+    <span id="defTeam" class="muted">—</span>
+  </div>
+
+  <div class="content">
+    <svg class="court" viewBox="0 0 300 185"
+      role="img" aria-label="Court map awaiting defensive data">
+      <rect x="5" y="5" width="290" height="175"
+        rx="8" fill="#23364c" stroke="#8299b3" stroke-width="2"/>
+      <path d="M25 180 V135 A125 125 0 0 1 275 135 V180"
+        fill="#30485d" stroke="#dbe6f4" stroke-width="2"/>
+      <rect x="105" y="105" width="90" height="75"
+        fill="#3c5269" stroke="#dbe6f4" stroke-width="2"/>
+      <circle cx="150" cy="105" r="45"
+        fill="none" stroke="#dbe6f4" stroke-width="2"/>
+      <path d="M125 163 A25 25 0 0 1 175 163"
+        fill="none" stroke="#dbe6f4" stroke-width="2"/>
+      <circle cx="150" cy="163" r="6"
+        fill="none" stroke="#dbe6f4" stroke-width="2"/>
+      <line x1="137" y1="173" x2="163" y2="173"
+        stroke="#dbe6f4" stroke-width="2"/>
+      <text x="150" y="32" fill="#c3d0e1"
+        text-anchor="middle" font-size="12">3-POINT ZONE</text>
+      <text x="150" y="130" fill="#c3d0e1"
+        text-anchor="middle" font-size="11">PAINT</text>
+    </svg>
+    <p class="note">
+      Defensive shot-location feed not connected.
+      Court colors are neutral until real data is available.
+    </p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="heading">
+    <h3><span>✚</span> Injuries & Lineups</h3>
+  </div>
+  <div class="content">
+    <div class="availability">
+      <div class="mini">
+        <small id="injuryTeam">Player team</small>
+        <p>Unverified</p>
+        <small>Injury feed unavailable</small>
+      </div>
+      <div class="mini">
+        <small id="injuryOpponent">Opponent</small>
+        <p>Unverified</p>
+        <small>Injury feed unavailable</small>
+      </div>
+    </div>
+    <p><strong>Projected Starters</strong></p>
+    <div class="muted">PG · SG · SF · PF · C</div>
+    <p class="note">Awaiting reliable lineup data.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="heading">
+    <h3><span>▦</span> Upcoming Matchups</h3>
+  </div>
+  <div class="content schedule" id="schedule">
+    <p class="muted">Loading schedule...</p>
+  </div>
+</section>
+
+</div>
+</div>
+
+<footer>
+  <span>XO ANALYTICS V6 · NBA RESEARCH PLATFORM</span>
+  <span id="connection">Connecting to data sources...</span>
+  <span>Research only · Not betting advice</span>
+</footer>
+
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const statNames = {
+  pts:'Points',
+  reb:'Rebounds',
+  ast:'Assists',
+  pra:'PRA',
+  pr:'Points + Rebounds',
+  pa:'Points + Assists',
+  ra:'Rebounds + Assists',
+  threes:'3-Pointers',
+  stl:'Steals',
+  blk:'Blocks',
+  min:'Minutes'
+};
+
+let player = null;
+let currentGames = [];
+let historyGames = [];
+let schedule = [];
+let nextOpp = '';
+let range = '10';
+let searchTimer;
+let searchVersion = 0;
+let playerVersion = 0;
+let historyState = 'idle';
+
+const teams = [
+  'ATL','BOS','BKN','CHA','CHI','CLE','DAL',
+  'DEN','DET','GSW','HOU','IND','LAC','LAL',
+  'MEM','MIA','MIL','MIN','NOP','NYK','OKC',
+  'ORL','PHI','PHX','POR','SAC','SAS','TOR',
+  'UTA','WAS'
+];
+
+const aliases = {
+  SA:'SAS',GS:'GSW',NY:'NYK',NO:'NOP',
+  UTAH:'UTA',WSH:'WAS',PHO:'PHX',
+  BRK:'BKN',NJ:'BKN'
+};
+
+function normalizeTeam(value) {
+  const t = String(value || '').toUpperCase().trim();
+  return aliases[t] || t;
+}
+
+function escapeHtml(value) {
+  return String(value ?? '—').replace(/[&<>"']/g,
+    c => ({
+      '&':'&amp;',
+      '<':'&lt;',
+      '>':'&gt;',
+      '"':'&quot;',
+      "'":'&#39;'
+    })[c]
+  );
+}
+
+function teamLogo(team) {
+  const t = normalizeTeam(team);
+  return teams.includes(t)
+    ? 'https://a.espncdn.com/i/teamlogos/nba/500/' +
+      t.toLowerCase() + '.png'
+    : '';
+}
+
+function setImage(id, url) {
+  const img = $(id);
+  img.hidden = !url;
+  if (url) img.src = url;
+  else img.removeAttribute('src');
+  img.onerror = () => {img.hidden = true};
+}
+
+async function api(path) {
+  const response = await fetch(path);
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data.error || 'API unavailable');
+  }
+  return data;
+}
+
+function values(rows, stat) {
+  return rows.map(g => g[stat])
+    .filter(v => typeof v === 'number' && Number.isFinite(v));
+}
+
+function average(rows, stat) {
+  const a = values(rows, stat);
+  return a.length
+    ? (a.reduce((x,y) => x+y,0)/a.length).toFixed(1)
+    : '—';
+}
+
+function selectedOpponent() {
+  return $('opponentSelect').value || nextOpp;
+}
+
+function h2hGames() {
+  const opp = selectedOpponent();
+  return opp ? historyGames.filter(
+    g => normalizeTeam(g.opponent) === opp
+  ) : [];
+}
+
+function selectedGames() {
+  if (range === 'h2h') return h2hGames();
+  if (range === 'season') return currentGames;
+  return currentGames.slice(0,Number(range));
+}
+
+function hitStats(rows, stat, line) {
+  const a = values(rows,stat);
+  if (!Number.isFinite(line)) {
+    return {n:0,over:0,under:0,push:0};
+  }
+  return {
+    n:a.length,
+    over:a.filter(v => v > line).length,
+    under:a.filter(v => v < line).length,
+    push:a.filter(v => v === line).length
+  };
+}
+
+function percent(count,total) {
+  return total ? (count/total*100).toFixed(1)+'%' : '—';
+}
+
+function dateLabel(value) {
+  return String(value || '').slice(0,10);
+}
+
+$('stat').replaceChildren(
+  ...Object.entries(statNames).map(
+    ([k,v]) => new Option(v,k)
+  )
+);
+
+$('opponentSelect').append(
+  ...teams.map(t => new Option(t,t))
+);
+
+$('themeBtn').onclick = () => {
+  const light = document.documentElement.dataset.theme === 'light';
+  document.documentElement.dataset.theme = light ? 'dark' : 'light';
+  $('themeBtn').textContent = light ? '☀ Light mode' : '☾ Dark mode';
+};
+
+$('filters').querySelectorAll('button').forEach(button => {
+  button.onclick = () => {
+    range = button.dataset.range;
+    $('filters').querySelectorAll('button').forEach(
+      b => b.classList.toggle('active',b===button)
+    );
+    render();
+  };
+});
+
+$('stat').onchange = render;
+$('line').oninput = render;
+$('opponentSelect').onchange = render;
+
+function showSearchMessage(message) {
+  $('results').replaceChildren();
+  const el = document.createElement('p');
+  el.style.padding = '0 12px';
+  el.textContent = message;
+  $('results').append(el);
+  $('results').hidden = false;
+}
+
+$('search').addEventListener('input',() => {
+  clearTimeout(searchTimer);
+  const version = ++searchVersion;
+  const query = $('search').value.trim();
+
+  if (query.length < 2) {
+    $('results').hidden = true;
+    return;
+  }
+
+  showSearchMessage('Searching players...');
+
+  searchTimer = setTimeout(async () => {
+    try {
+      const data = await api(
+        '/api/players?search='+encodeURIComponent(query)
+      );
+
+      if (version !== searchVersion) return;
+
+      $('results').replaceChildren();
+
+      if (!data.data?.length) {
+        showSearchMessage('No players found');
+        return;
+      }
+
+      for (const p of data.data) {
+        const button = document.createElement('button');
+        button.textContent = p.first_name+' '+p.last_name;
+
+        const team = document.createElement('small');
+        team.textContent = p.team?.abbreviation || '—';
+        button.append(team);
+
+        button.onclick = () => choosePlayer(p);
+        $('results').append(button);
+      }
+
+      $('results').hidden = false;
+
+    } catch(error) {
+      if (version === searchVersion) {
+        showSearchMessage(error.message);
+      }
+    }
+  },700);
+});
+
+$('search').addEventListener('keydown',event => {
+  if (event.key === 'Escape') {
+    $('results').hidden = true;
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    $('results').querySelector('button')?.click();
+  }
+});
+
+document.addEventListener('click',event => {
+  if (!event.target.closest('.search')) {
+    $('results').hidden = true;
+  }
+});
+
+async function choosePlayer(p) {
+  const version = ++playerVersion;
+  ++searchVersion;
+
+  player = p;
+  currentGames = [];
+  historyGames = [];
+  historyState = 'loading';
+
+  const name = p.first_name+' '+p.last_name;
+
+  $('search').value = name;
+  $('results').hidden = true;
+  $('playerName').textContent = name;
+  $('playerMeta').textContent =
+    (p.team?.full_name || 'Team unavailable')+
+    ' · '+(p.position || 'Position unavailable');
+
+  $('injuryTeam').textContent =
+    p.team?.abbreviation || 'Player team';
+
+  $('opponentSelect').value = '';
+
+  setImage('headshot','');
+
+  $('logStatus').textContent = 'Loading ESPN statistics...';
+  $('historyStatus').textContent = 'Loading historical games...';
+
+  updateMatchup();
+  render();
+
+  try {
+    const data = await api(
+      '/api/games?mode=player_logs&player='+
+      encodeURIComponent(name)
+    );
+
+    if (version !== playerVersion) return;
+
+    currentGames = Array.isArray(data.games) ? data.games : [];
+    historyGames = currentGames.slice();
+
+    if (data.player?.id) {
+      setImage(
+        'headshot',
+        'https://a.espncdn.com/i/headshots/nba/players/full/'+
+        encodeURIComponent(data.player.id)+'.png'
+      );
+    }
+
+    $('logStatus').textContent = currentGames.length
+      ? 'ESPN · '+currentGames.length+' regular season games'
+      : 'No current-season game logs returned';
+
+    render();
+
+  } catch(error) {
+    if (version !== playerVersion) return;
+    $('logStatus').textContent =
+      'Statistics unavailable: '+error.message;
+  }
+
+  try {
+    const data = await api(
+      '/api/games?mode=player_logs&history=1&player='+
+      encodeURIComponent(name)
+    );
+
+    if (version !== playerVersion) return;
+
+    if (!Array.isArray(data.historyGames)) {
+      throw new Error('Historical response unavailable');
+    }
+
+    const unique = new Map();
+
+    for (const g of [...currentGames,...data.historyGames]) {
+      if (g.id) unique.set(g.id,g);
+    }
+
+    historyGames = [...unique.values()].sort(
+      (a,b) => Date.parse(b.date)-Date.parse(a.date)
+    );
+
+    historyState = data.historyComplete ? 'ready' : 'partial';
+
+    const loaded = (data.seasonsLoaded || []).join(', ');
+    const missing = (data.unavailableSeasons || []).join(', ');
+
+    $('historyStatus').textContent =
+      (historyState === 'ready' ? 'History loaded' : 'Partial history')+
+      (loaded ? ' · Seasons: '+loaded : '')+
+      (missing ? ' · Unavailable: '+missing : '');
+
+  } catch(error) {
+    if (version !== playerVersion) return;
+
+    historyState = 'error';
+
+    $('historyStatus').textContent =
+      'Full history unavailable. Showing loaded current-season games.';
+  }
+
+  render();
+}
+
+function updateMatchup() {
+  nextOpp = '';
+
+  const id = player?.team?.id;
+
+  const game = id ? schedule.find(g =>
+    !g.postponed &&
+    !String(g.status).toLowerCase().startsWith('final') &&
+    (g.home_team?.id === id || g.visitor_team?.id === id)
+  ) : null;
+
+  if (game) {
+    const opponent = game.home_team.id === id
+      ? game.visitor_team : game.home_team;
+
+    nextOpp = normalizeTeam(opponent.abbreviation);
+  }
+
+  $('nextOpponent').textContent =
+    'Next opponent: '+(nextOpp || 'Not found');
+
+  $('oppName').textContent = nextOpp || 'Opponent';
+
+  $('injuryOpponent').textContent = nextOpp || 'Opponent';
+
+  setImage('oppLogo',teamLogo(nextOpp));
+
+  renderSchedule();
+}
+
+async function loadSchedule() {
+  try {
+    const start = new Date().toISOString().slice(0,10);
+    const end = new Date(Date.now()+6*86400000)
+      .toISOString().slice(0,10);
+
+    const data = await api(
+      '/api/games?start_date='+start+'&end_date='+end
+    );
+
+    schedule = (data.data || []).sort(
+      (a,b) => String(a.date).localeCompare(String(b.date))
+    );
+
+    $('connection').textContent =
+      '● Schedule API connected · ESPN experimental';
+
+    updateMatchup();
+    render();
+
+  } catch(error) {
+    $('connection').textContent = 'Schedule unavailable';
+    $('schedule').textContent = error.message;
+  }
+}
+
+function renderSchedule() {
+  const id = player?.team?.id;
+
+  const games = schedule.filter(g =>
+    !g.postponed &&
+    !String(g.status).toLowerCase().startsWith('final') &&
+    (!id || g.home_team?.id===id || g.visitor_team?.id===id)
+  );
+
+  $('schedule').innerHTML = games.length
+    ? games.map(g => {
+      const away = normalizeTeam(g.visitor_team?.abbreviation);
+      const home = normalizeTeam(g.home_team?.abbreviation);
+
+      return `<div class="game">
+        <img src="${teamLogo(away)}" alt="${escapeHtml(away)}"
+          onerror="this.hidden=true">
+        <div>
+          <strong>${escapeHtml(away)} @ ${escapeHtml(home)}</strong>
+          <small>${escapeHtml(dateLabel(g.date))}
+            · ${escapeHtml(g.status)}</small>
+        </div>
+        <img src="${teamLogo(home)}" alt="${escapeHtml(home)}"
+          onerror="this.hidden=true">
+      </div>`;
+    }).join('')
+    : '<p class="muted">No upcoming games in loaded schedule.</p>';
+}
+
+function renderChart(rows,stat,line) {
+  const svg = $('chart');
+
+  const games = rows.slice().reverse();
+  const a = values(games,stat);
+
+  if (!a.length) {
+    svg.innerHTML =
+      '<text x="300" y="120" text-anchor="middle" '+
+      'fill="var(--muted)" font-size="15">No game data available</text>';
+    return;
+  }
+
+  const max = Math.max(
+    1,...a,Number.isFinite(line) ? line : 0
+  )*1.18;
+
+  const left = 36;
+  const width = 550;
+  const bottom = 205;
+  const height = 180;
+  const step = width/games.length;
+
+  let html = '';
+
+  for (let i=0;i<=4;i++) {
+    const y = bottom-height*i/4;
+
+    html += `<line x1="${left}" y1="${y}"
+      x2="590" y2="${y}" stroke="var(--border)"/>
+      <text x="29" y="${y+4}" text-anchor="end"
+      fill="var(--muted)" font-size="10">
+      ${Math.round(max*i/4)}</text>`;
+  }
+
+  games.forEach((g,i) => {
+    const v = g[stat];
+    if (typeof v !== 'number' || !Number.isFinite(v)) return;
+
+    const h = Math.max(0,v/max*height);
+    const x = left+i*step+step*.12;
+    const w = step*.76;
+
+    const color = !Number.isFinite(line) || v===line
+      ? 'var(--muted)'
+      : v>line ? 'var(--green)' : 'var(--red)';
+
+    html += `<rect x="${x}" y="${bottom-h}"
+      width="${w}" height="${Math.max(h,1)}"
+      rx="3" fill="${color}">
+      <title>${escapeHtml(dateLabel(g.date))}
+        ${escapeHtml(g.opponent)}: ${v}</title>
+      </rect>`;
+
+    if (games.length<=25) {
+      html += `<text x="${x+w/2}" y="${bottom-h-6}"
+        fill="var(--text)" text-anchor="middle"
+        font-size="11">${v}</text>
+        <text x="${x+w/2}" y="222"
+        fill="var(--muted)" text-anchor="middle"
+        font-size="10">${escapeHtml(g.opponent)}</text>`;
+    }
+  });
+
+  if (Number.isFinite(line) && line>=0) {
+    const y = bottom-line/max*height;
+
+    html += `<line x1="${left}" y1="${y}"
+      x2="590" y2="${y}" stroke="var(--text)"
+      stroke-dasharray="5 4" stroke-width="1.5"/>`;
+  }
+
+  svg.innerHTML = html;
+}
+
+function render() {
+  const stat = $('stat').value || 'pts';
+  const line = $('line').valueAsNumber;
+  const rows = selectedGames();
+  const h2h = h2hGames();
+  const opp = selectedOpponent();
+
+  const last10 = currentGames.slice(0,10);
+
+  $('avgPts').textContent = average(last10,'pts');
+  $('avgReb').textContent = average(last10,'reb');
+  $('avgAst').textContent = average(last10,'ast');
+  $('avgPra').textContent = average(last10,'pra');
+
+  const hits = hitStats(rows,stat,line);
+
+  $('over').textContent = hits.n
+    ? hits.over+'/'+hits.n : '—';
+
+  $('under').textContent = hits.n
+    ? hits.under+'/'+hits.n : '—';
+
+  $('overPct').textContent = percent(hits.over,hits.n);
+  $('underPct').textContent = percent(hits.under,hits.n);
+  $('average').textContent = average(rows,stat);
+
+  $('pushes').textContent =
+    'Pushes: '+(hits.n ? hits.push : '—');
+
+  renderChart(rows,stat,line);
+
+  $('gameCount').textContent = rows.length+' games';
+
+  $('recentRows').innerHTML = rows.length
+    ? rows.map(g => '<tr>'+
+      [dateLabel(g.date),g.opponent,g.min,g.pts,
+       g.reb,g.ast,g.pra,g.threes]
+      .map(v => '<td>'+escapeHtml(v)+'</td>')
+      .join('')+'</tr>').join('')
+    : '<tr><td colspan="8">No games loaded</td></tr>';
+
+  $('vsTitle').textContent = opp
+    ? 'Vs. '+opp : 'Opponent History';
+
+  $('defTeam').textContent = nextOpp || '—';
+
+  $('meetings').textContent =
+    opp && historyState!=='idle' && historyState!=='loading'
+    ? h2h.length : '—';
+
+  $('vsPts').textContent = average(h2h,'pts');
+  $('vsReb').textContent = average(h2h,'reb');
+  $('vsAst').textContent = average(h2h,'ast');
+  $('vsPra').textContent = average(h2h,'pra');
+
+  const vs = hitStats(h2h,stat,line);
+
+  $('vsOver').textContent = vs.n
+    ? percent(vs.over,vs.n) : '—';
+
+  $('historyRows').innerHTML = h2h.length
+    ? h2h.map(g => {
+      const v = g[stat];
+
+      const result =
+        typeof v!=='number' || !Number.isFinite(line)
+        ? '—'
+        : v>line ? 'OVER' : v<line ? 'UNDER' : 'PUSH';
+
+      const color = result==='OVER' ? 'green'
+        : result==='UNDER' ? 'red' : 'muted';
+
+      return '<tr>'+
+        [dateLabel(g.date),g.opponent,g.pts,g.reb,g.ast,g.pra]
+        .map(v => '<td>'+escapeHtml(v)+'</td>').join('')+
+        '<td class="'+color+'">'+result+'</td></tr>';
+    }).join('')
+    : '<tr><td colspan="7">No matchup games loaded</td></tr>';
+
+  $('trackerStat').textContent = statNames[stat];
+  $('trackerLine').textContent =
+    Number.isFinite(line) ? line : '—';
+
+  const groups = [
+    ['L5',currentGames.slice(0,5)],
+    ['L10',currentGames.slice(0,10)],
+    ['L20',currentGames.slice(0,20)],
+    ['Season',currentGames],
+    ['H2H',h2h]
+  ];
+
+  $('tracker').innerHTML = groups.map(([label,games]) => {
+    const h = hitStats(games,stat,line);
+
+    return `<div class="mini">
+      <small>${label}</small>
+      <strong class="green">
+        ${h.n ? h.over+'/'+h.n : '—'}
+      </strong>
+      <small>${percent(h.over,h.n)}</small>
+    </div>`;
+  }).join('');
+}
+
 render();
-// Free API mode: never combine sample figures with real players.
-const statusBox=document.querySelector('main > .warning');
-statusBox.textContent='Free API mode · Search for a player. ESPN statistics are experimental.';
-for(const id of ['metrics','logRows','fullRows','chart','zones','zones2','upcoming','suggestions']) $(id).replaceChildren();
-for(const id of ['playerName','teamTag','oppTag','playerMeta','nextGame','gameTime','defTeam','defTeam2','vsTeam']) $(id).textContent='—';
-for(const el of document.querySelectorAll('#overview .mini b')) el.textContent='—';
-for(const el of document.querySelectorAll('#overview .mini small:last-child')) el.textContent='Data unavailable';
-for(const el of document.querySelectorAll('.court-wrap')) el.style.opacity='.35';
-let timer, generation=0, livePlayers=[], picked=null;
-async function api(path){const r=await fetch(path), d=await r.json();if(!r.ok)throw Error(d.error||'API unavailable');return d;}
-function message(t){const box=$('playerResults');box.replaceChildren();const el=document.createElement('div');el.className='no-results';el.textContent=t;box.append(el);box.hidden=false;search.setAttribute('aria-expanded','true');}
-showResults=function(){clearTimeout(timer);const n=++generation,q=search.value.trim();matches=[];active=-1;if(q.length<2){closeResults();return;}message('Searching…');timer=setTimeout(async()=>{try{const d=await api('/api/players?search='+encodeURIComponent(q));if(n!==generation)return;livePlayers=d.data||[];matches=livePlayers.map((_,i)=>i);if(!matches.length){message('No matching players');return;}const box=$('playerResults');box.replaceChildren();matches.forEach(i=>{const p=livePlayers[i],b=document.createElement('button');b.id='player-option-'+i;b.setAttribute('role','option');b.textContent=p.first_name+' '+p.last_name;const t=document.createElement('small');t.textContent=p.team?.abbreviation||'—';b.append(t);b.onclick=()=>choose(i);box.append(b)});}catch(e){if(n===generation)message(e.message)}},900)};
-
-search.addEventListener('input',e=>{e.stopImmediatePropagation();showResults()},true);
-search.addEventListener('focus',e=>{e.stopImmediatePropagation();showResults()},true);
-choose=function(i){const p=livePlayers[i];if(!p)return;generation++;closeResults();picked=p;search.value=p.first_name+' '+p.last_name;$('playerName').textContent=search.value;$('teamTag').textContent=(p.team?.abbreviation||'—')+' · '+(p.position||'—');$('playerMeta').textContent=(p.team?.full_name||'Team unavailable')+' · API player record (active status not verified)';updateMatch();};
-selectStat=function(){};updateHit=function(){};
-let games=[];function updateMatch(){const g=games.find(g=>!g.postponed&&!String(g.status).startsWith('Final')&&(g.home_team?.id===picked?.team?.id||g.visitor_team?.id===picked?.team?.id));$('nextGame').textContent=g?g.visitor_team.abbreviation+' @ '+g.home_team.abbreviation:'No matchup found in loaded schedule';$('gameTime').textContent=g?g.date+' · '+g.status:'—';$('oppTag').textContent=g?'Next: '+(g.home_team.id===picked.team.id?g.visitor_team.abbreviation:g.home_team.abbreviation):'Next: —';}
-(async()=>{try{const a=new Date(),b=new Date(Date.now()+6*86400000);const d=await api('/api/games?start_date='+a.toISOString().slice(0,10)+'&end_date='+b.toISOString().slice(0,10));games=(d.data||[]).sort((a,b)=>a.date.localeCompare(b.date));for(const g of games){const el=document.createElement('div');el.className='game';el.textContent=g.date+' · '+g.visitor_team.abbreviation+' @ '+g.home_team.abbreviation+' · '+g.status;$('upcoming').append(el)}if(picked)updateMatch();statusBox.textContent='Free API connected · Player search and schedule available. Select a player to request ESPN statistics.';}catch(e){statusBox.textContent=e.message;}})();
-
-// Live game log interface
-let liveRows=[], requestId=0;
-const statNames={pts:'Points',reb:'Rebounds',ast:'Assists',threes:'3PM',stl:'Steals',blk:'Blocks',min:'Minutes',pra:'PRA',pr:'PR',pa:'PA',ra:'RA'};
-const controls=document.createElement('div');controls.className='panel section full';
-controls.innerHTML='<div class="line-row"><label for="range">Games</label><select id="range"><option>5</option><option selected>10</option><option>20</option></select><span id="logStatus" class="muted" role="status">Select a player to load statistics.</span></div>';
-statusBox.after(controls);
-const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-$('betStat').replaceChildren(...Object.entries(statNames).map(([k,v])=>new Option(v,k)));
-$('range').onchange=renderLive;
-$('logRows').closest('section').querySelector('h3').textContent='Recent games';
-const hitSection=$('betStat').closest('section');hitSection.querySelector('.tag').textContent='Historical results';hitSection.querySelector('.note').textContent='Pushes are separate. Percentages use games with available statistics.';
-const underLabel=$('underHits').previousElementSibling;underLabel.textContent='Under hits';
-const push=document.createElement('p');push.className='note';hitSection.append(push);
-const vsSection=$('vsTeam').closest('section');vsSection.querySelectorAll('.mini small:last-child').forEach(e=>e.textContent='Loaded regular season logs only');
-const oldChoose=choose;
-choose=function(i){oldChoose(i);if(!picked)return;loadLogs();};
-async function loadLogs(){const n=++requestId;liveRows=[];renderLive();$('logStatus').textContent='Loading ESPN game logs…';try{const d=await api('/api/games?mode=player_logs&player='+encodeURIComponent(picked.first_name+' '+picked.last_name));if(n!==requestId)return;if(!Array.isArray(d.games)||!d.games.length)throw Error('No game logs returned');liveRows=d.games;$('logStatus').textContent='ESPN · '+liveRows.length+' regular season games · retrieved '+new Date(d.updatedAt).toLocaleString();renderLive();}catch(e){if(n===requestId)$('logStatus').textContent='Statistics unavailable: '+e.message;}}
-function subset(){return liveRows.slice(0,Number($('range').value));}
-function values(rows,k){return rows.map(g=>g[k]).filter(v=>typeof v==='number'&&Number.isFinite(v));}
-function mean(rows,k){const a=values(rows,k);return a.length?(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1):'—';}
-function renderLive(){const rows=subset();$('metrics').innerHTML=['pts','reb','ast','pra'].map(k=>`<div class="panel metric"><div class="label">${statNames[k]} average</div><div class="value">${mean(rows,k)}</div><div class="sub">${values(rows,k).length} games</div></div>`).join('');const cells=(g,keys)=>'<tr>'+[String(g.date||'').slice(0,10),g.opponent,...keys.map(k=>g[k])].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';$('logRows').innerHTML=rows.map(g=>cells(g,['pts','reb','ast','min'])).join('');$('fullRows').innerHTML=rows.map(g=>cells(g,['pts','reb','ast','threes','stl','blk','min'])).join('');$('logs').querySelector('.tag').textContent=rows.length+' games';for(const id of ['statTabs','logTabs']){$(id).replaceChildren(...Object.entries(statNames).map(([k,v])=>{const b=document.createElement('button');b.textContent=v;b.classList.toggle('active',selectedStat===k);b.onclick=()=>{selectedStat=k;$('betStat').value=k;renderLive()};return b;}));}renderVs();updateHit();}
-function renderVs(){const opp=$('oppTag').textContent.replace('Next: ','');$('vsTeam').textContent=opp;$('defTeam').textContent=opp;$('defTeam2').textContent=opp;const rows=liveRows.filter(g=>String(g.opponent).toUpperCase()===opp.toUpperCase()&&opp!=='—');vsSection.querySelectorAll('.mini b').forEach((e,i)=>e.textContent=i===0?(opp==='—'?'—':rows.length):mean(rows,['','pts','reb','ast'][i]));}
-const oldMatch=updateMatch;updateMatch=function(){oldMatch();renderVs();};
-updateHit=function(){const k=$('betStat').value;selectedStat=k;const line=$('betLine').valueAsNumber;const a=values(subset(),k);const valid=Number.isFinite(line);const o=a.filter(v=>v>line).length,u=a.filter(v=>v<line).length,p=a.filter(v=>v===line).length;for(const [id,count] of [['over',o],['under',u]]){$(id+'Hits').textContent=a.length&&valid?count+'/'+a.length:'—';$(id+'Pct').textContent=a.length&&valid?(100*count/a.length).toFixed(1)+'%':'—';}push.textContent=a.length&&valid?'Pushes: '+p+'/'+a.length:'No usable data or line';const max=Math.max(1,...a,valid?line:0);$('chart').innerHTML=subset().slice().reverse().map(g=>{const v=g[k];return `<div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:end;align-items:center;height:100%"><small>${esc(v)}</small><div style="width:80%;height:${typeof v==='number'?Math.max(1,v/max*80):0}%;background:${!valid||v===line?'#8e9bb4':v>line?'#59b96c':'#e87979'};border-radius:4px"></div><small class="muted">${esc(g.opponent)}</small></div>`}).join('');};
-renderLive();
-</script></body></html>
+loadSchedule();
+</script>
+</body>
+</html>
