@@ -24,7 +24,7 @@
  <div class="autocomplete"><div class="search"><input id="playerSearch" placeholder="Start typing a player…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="playerResults" aria-expanded="false"><button class="primary" onclick="loadPlayer()">Go</button></div><div id="playerResults" class="player-results" role="listbox" hidden></div></div>
  <div class="eyebrow">Quick picks</div><div class="suggestions" id="suggestions"></div>
  <nav class="nav"><button class="active" onclick="showTab('overview',this)">▦ Overview</button><button onclick="showTab('logs',this)">▤ Game logs</button><button onclick="showTab('defense',this)">⌗ Court map</button><button onclick="showTab('matchups',this)">⇄ Matchups</button><button onclick="showTab('availability',this)">✚ Availability</button></nav>
- <p class="note">Free API workspace. Active roster status and player statistics are unavailable.</p>
+ <p class="note">BALLDONTLIE player search and schedule; experimental ESPN statistics. Active roster status not verified.</p>
 </aside>
 <main class="main">
  <div class="warning"><strong>Data status: demo mode.</strong> This first version has interactive sample player logs and analysis. Live NBA stats, injury reports and authenticated private hosting require a data provider and a secure backend; no real-time feed is connected yet.</div>
@@ -92,7 +92,7 @@ const search=$("playerSearch");search.addEventListener("input",showResults);sear
 render();
 // Free API mode: never combine sample figures with real players.
 const statusBox=document.querySelector('main > .warning');
-statusBox.textContent='Free API mode · Search for a player. Player statistics are not included in the free plan.';
+statusBox.textContent='Free API mode · Search for a player. ESPN statistics are experimental.';
 for(const id of ['metrics','logRows','fullRows','chart','zones','zones2','upcoming','suggestions']) $(id).replaceChildren();
 for(const id of ['playerName','teamTag','oppTag','playerMeta','nextGame','gameTime','defTeam','defTeam2','vsTeam']) $(id).textContent='—';
 for(const el of document.querySelectorAll('#overview .mini b')) el.textContent='—';
@@ -108,28 +108,31 @@ search.addEventListener('focus',e=>{e.stopImmediatePropagation();showResults()},
 choose=function(i){const p=livePlayers[i];if(!p)return;generation++;closeResults();picked=p;search.value=p.first_name+' '+p.last_name;$('playerName').textContent=search.value;$('teamTag').textContent=(p.team?.abbreviation||'—')+' · '+(p.position||'—');$('playerMeta').textContent=(p.team?.full_name||'Team unavailable')+' · API player record (active status not verified)';updateMatch();};
 selectStat=function(){};updateHit=function(){};
 let games=[];function updateMatch(){const g=games.find(g=>!g.postponed&&!String(g.status).startsWith('Final')&&(g.home_team?.id===picked?.team?.id||g.visitor_team?.id===picked?.team?.id));$('nextGame').textContent=g?g.visitor_team.abbreviation+' @ '+g.home_team.abbreviation:'No matchup found in loaded schedule';$('gameTime').textContent=g?g.date+' · '+g.status:'—';$('oppTag').textContent=g?'Next: '+(g.home_team.id===picked.team.id?g.visitor_team.abbreviation:g.home_team.abbreviation):'Next: —';}
-(async()=>{try{const a=new Date(),b=new Date(Date.now()+6*86400000);const d=await api('/api/games?start_date='+a.toISOString().slice(0,10)+'&end_date='+b.toISOString().slice(0,10));games=(d.data||[]).sort((a,b)=>a.date.localeCompare(b.date));for(const g of games){const el=document.createElement('div');el.className='game';el.textContent=g.date+' · '+g.visitor_team.abbreviation+' @ '+g.home_team.abbreviation+' · '+g.status;$('upcoming').append(el)}if(picked)updateMatch();statusBox.textContent='Free API connected · Player search and schedule available. Player statistics unavailable.';}catch(e){statusBox.textContent=e.message;}})();
+(async()=>{try{const a=new Date(),b=new Date(Date.now()+6*86400000);const d=await api('/api/games?start_date='+a.toISOString().slice(0,10)+'&end_date='+b.toISOString().slice(0,10));games=(d.data||[]).sort((a,b)=>a.date.localeCompare(b.date));for(const g of games){const el=document.createElement('div');el.className='game';el.textContent=g.date+' · '+g.visitor_team.abbreviation+' @ '+g.home_team.abbreviation+' · '+g.status;$('upcoming').append(el)}if(picked)updateMatch();statusBox.textContent='Free API connected · Player search and schedule available. Select a player to request ESPN statistics.';}catch(e){statusBox.textContent=e.message;}})();
 
-// Temporary ESPN connectivity diagnostic (server enforces owner access).
-const testPanel=document.createElement('section');
-testPanel.className='panel section full';
-const testButton=document.createElement('button');
-testButton.textContent='Test ESPN Connection';
-const testOutput=document.createElement('pre');
-testOutput.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto';
-testPanel.append(testButton,testOutput);
-statusBox.after(testPanel);
-testButton.addEventListener('click',async()=>{
-  testButton.disabled=true;
-  testOutput.textContent='Testing…';
-  try {
-    const result=await api('/api/games?espn_test=1');
-    if(result.connected!==true || !result.data) throw Error('Unexpected response. Check deployment.');
-    const d=result.data;
-    testOutput.textContent='ESPN connected successfully.\n'+JSON.stringify({keys:Object.keys(d),labels:d.labels||null,seasonTypes:Array.isArray(d.seasonTypes)?d.seasonTypes.map(s=>({name:s.displayName||s.name||null,categories:s.categories?.map(c=>({name:c.displayName||c.name||null,eventCount:c.events?.length||0,firstEvent:c.events?.[0]||null}))})):null},null,2);
-  } catch(e) { testOutput.textContent='Test failed: '+e.message; }
-  finally { testButton.disabled=false; }
-});
-
-</script>
-</body></html>
+// Live game log interface
+let liveRows=[], requestId=0;
+const statNames={pts:'Points',reb:'Rebounds',ast:'Assists',threes:'3PM',stl:'Steals',blk:'Blocks',min:'Minutes',pra:'PRA',pr:'PR',pa:'PA',ra:'RA'};
+const controls=document.createElement('div');controls.className='panel section full';
+controls.innerHTML='<div class="line-row"><label for="range">Games</label><select id="range"><option>5</option><option selected>10</option><option>20</option></select><span id="logStatus" class="muted" role="status">Select a player to load statistics.</span></div>';
+statusBox.after(controls);
+const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('betStat').replaceChildren(...Object.entries(statNames).map(([k,v])=>new Option(v,k)));
+$('range').onchange=renderLive;
+$('logRows').closest('section').querySelector('h3').textContent='Recent games';
+const hitSection=$('betStat').closest('section');hitSection.querySelector('.tag').textContent='Historical results';hitSection.querySelector('.note').textContent='Pushes are separate. Percentages use games with available statistics.';
+const underLabel=$('underHits').previousElementSibling;underLabel.textContent='Under hits';
+const push=document.createElement('p');push.className='note';hitSection.append(push);
+const vsSection=$('vsTeam').closest('section');vsSection.querySelectorAll('.mini small:last-child').forEach(e=>e.textContent='Loaded regular season logs only');
+const oldChoose=choose;
+choose=function(i){oldChoose(i);if(!picked)return;loadLogs();};
+async function loadLogs(){const n=++requestId;liveRows=[];renderLive();$('logStatus').textContent='Loading ESPN game logs…';try{const d=await api('/api/games?mode=player_logs&player='+encodeURIComponent(picked.first_name+' '+picked.last_name));if(n!==requestId)return;if(!Array.isArray(d.games)||!d.games.length)throw Error('No game logs returned');liveRows=d.games;$('logStatus').textContent='ESPN · '+liveRows.length+' regular season games · retrieved '+new Date(d.updatedAt).toLocaleString();renderLive();}catch(e){if(n===requestId)$('logStatus').textContent='Statistics unavailable: '+e.message;}}
+function subset(){return liveRows.slice(0,Number($('range').value));}
+function values(rows,k){return rows.map(g=>g[k]).filter(v=>typeof v==='number'&&Number.isFinite(v));}
+function mean(rows,k){const a=values(rows,k);return a.length?(a.reduce((x,y)=>x+y,0)/a.length).toFixed(1):'—';}
+function renderLive(){const rows=subset();$('metrics').innerHTML=['pts','reb','ast','pra'].map(k=>`<div class="panel metric"><div class="label">${statNames[k]} average</div><div class="value">${mean(rows,k)}</div><div class="sub">${values(rows,k).length} games</div></div>`).join('');const cells=(g,keys)=>'<tr>'+[String(g.date||'').slice(0,10),g.opponent,...keys.map(k=>g[k])].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';$('logRows').innerHTML=rows.map(g=>cells(g,['pts','reb','ast','min'])).join('');$('fullRows').innerHTML=rows.map(g=>cells(g,['pts','reb','ast','threes','stl','blk','min'])).join('');$('logs').querySelector('.tag').textContent=rows.length+' games';for(const id of ['statTabs','logTabs']){$(id).replaceChildren(...Object.entries(statNames).map(([k,v])=>{const b=document.createElement('button');b.textContent=v;b.classList.toggle('active',selectedStat===k);b.onclick=()=>{selectedStat=k;$('betStat').value=k;renderLive()};return b;}));}renderVs();updateHit();}
+function renderVs(){const opp=$('oppTag').textContent.replace('Next: ','');$('vsTeam').textContent=opp;$('defTeam').textContent=opp;$('defTeam2').textContent=opp;const rows=liveRows.filter(g=>String(g.opponent).toUpperCase()===opp.toUpperCase()&&opp!=='—');vsSection.querySelectorAll('.mini b').forEach((e,i)=>e.textContent=i===0?(opp==='—'?'—':rows.length):mean(rows,['','pts','reb','ast'][i]));}
+const oldMatch=updateMatch;updateMatch=function(){oldMatch();renderVs();};
+updateHit=function(){const k=$('betStat').value;selectedStat=k;const line=$('betLine').valueAsNumber;const a=values(subset(),k);const valid=Number.isFinite(line);const o=a.filter(v=>v>line).length,u=a.filter(v=>v<line).length,p=a.filter(v=>v===line).length;for(const [id,count] of [['over',o],['under',u]]){$(id+'Hits').textContent=a.length&&valid?count+'/'+a.length:'—';$(id+'Pct').textContent=a.length&&valid?(100*count/a.length).toFixed(1)+'%':'—';}push.textContent=a.length&&valid?'Pushes: '+p+'/'+a.length:'No usable data or line';const max=Math.max(1,...a,valid?line:0);$('chart').innerHTML=subset().slice().reverse().map(g=>{const v=g[k];return `<div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:end;align-items:center;height:100%"><small>${esc(v)}</small><div style="width:80%;height:${typeof v==='number'?Math.max(1,v/max*80):0}%;background:${!valid||v===line?'#8e9bb4':v>line?'#59b96c':'#e87979'};border-radius:4px"></div><small class="muted">${esc(g.opponent)}</small></div>`}).join('');};
+renderLive();
+</script></body></html>
