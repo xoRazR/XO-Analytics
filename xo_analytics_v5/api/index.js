@@ -38,6 +38,7 @@ module.exports = async (req, res) => {
     );
 
     const route = req.query.route;
+    const ownerEmail = OWNER_EMAIL.trim().toLowerCase();
 
     if (route === 'config') {
       return res.json({
@@ -70,8 +71,8 @@ module.exports = async (req, res) => {
     }
 
     const owner =
-      user.email?.toLowerCase() ===
-      OWNER_EMAIL.trim().toLowerCase();
+      user.email?.toLowerCase() === ownerEmail &&
+      Boolean(user.email_confirmed_at);
 
     if (!owner && user.app_metadata?.xo_member !== true) {
       return res.status(403).json({
@@ -84,7 +85,11 @@ module.exports = async (req, res) => {
       const locations = [
         path.join(__dirname, '..', 'dashboard.html'),
         path.join(process.cwd(), 'dashboard.html'),
-        path.join(process.cwd(), 'xo_analytics_v5', 'dashboard.html')
+        path.join(
+          process.cwd(),
+          'xo_analytics_v5',
+          'dashboard.html'
+        )
       ];
 
       const dashboardPath = locations.find(
@@ -92,19 +97,20 @@ module.exports = async (req, res) => {
       );
 
       if (!dashboardPath) {
-        console.error('Dashboard file missing:', locations);
-
         return res.status(500).json({
-          error: 'Dashboard file not found in deployment.'
+          error: 'Dashboard file not found.'
         });
       }
 
-      const html = fs.readFileSync(dashboardPath, 'utf8');
+      const html = fs.readFileSync(
+        dashboardPath,
+        'utf8'
+      );
 
       return res.json({ html, owner });
     }
 
-    // OWNER MEMBERSHIP CONTROLS
+    // OWNER MEMBER MANAGEMENT
     if (route === 'members') {
       if (!owner) {
         return res.status(403).json({
@@ -112,7 +118,7 @@ module.exports = async (req, res) => {
         });
       }
 
-      // LIST MEMBERS
+      // LIST APPROVED MEMBERS
       if (req.method === 'GET') {
         const { data, error } =
           await admin.auth.admin.listUsers({
@@ -128,7 +134,9 @@ module.exports = async (req, res) => {
 
         return res.json({
           users: data.users
-            .filter(u => u.app_metadata?.xo_member === true)
+            .filter(u =>
+              u.app_metadata?.xo_member === true
+            )
             .map(u => ({
               id: u.id,
               email: u.email
@@ -136,20 +144,43 @@ module.exports = async (req, res) => {
         });
       }
 
-      // INVITE MEMBER
+      // CREATE MEMBER WITHOUT EMAIL INVITATION
       if (req.method === 'POST') {
         const email = String(req.body?.email || '')
           .trim()
           .toLowerCase();
 
+        const password = String(
+          req.body?.password || ''
+        );
+
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           return res.status(400).json({
-            error: 'Invalid email'
+            error: 'Enter a valid email address.'
+          });
+        }
+
+        if (email === ownerEmail) {
+          return res.status(400).json({
+            error: 'This is your owner account.'
+          });
+        }
+
+        if (password.length < 12) {
+          return res.status(400).json({
+            error: 'Password must contain at least 12 characters.'
           });
         }
 
         const { data, error } =
-          await admin.auth.admin.inviteUserByEmail(email);
+          await admin.auth.admin.createUser({
+            email: email,
+            password: password,
+            email_confirm: true,
+            app_metadata: {
+              xo_member: true
+            }
+          });
 
         if (error) {
           return res.status(400).json({
@@ -157,21 +188,14 @@ module.exports = async (req, res) => {
           });
         }
 
-        const result =
-          await admin.auth.admin.updateUserById(
-            data.user.id,
-            {
-              app_metadata: { xo_member: true }
-            }
-          );
-
-        if (result.error) {
-          return res.status(502).json({
-            error: 'Invitation sent but membership grant failed; check Supabase.'
-          });
-        }
-
-        return res.json({ ok: true });
+        return res.json({
+          ok: true,
+          message: 'Member created successfully.',
+          user: {
+            id: data.user.id,
+            email: data.user.email
+          }
+        });
       }
 
       // REMOVE MEMBER ACCESS
@@ -183,18 +207,19 @@ module.exports = async (req, res) => {
 
         if (
           error ||
-          !data.user ||
-          data.user.email?.toLowerCase() ===
-            OWNER_EMAIL.trim().toLowerCase()
+          !data?.user ||
+          data.user.email?.toLowerCase() === ownerEmail
         ) {
           return res.status(400).json({
-            error: 'Cannot remove account'
+            error: 'Cannot remove account.'
           });
         }
 
         const result =
           await admin.auth.admin.updateUserById(id, {
-            app_metadata: { xo_member: false }
+            app_metadata: {
+              xo_member: false
+            }
           });
 
         if (result.error) {
@@ -203,7 +228,10 @@ module.exports = async (req, res) => {
           });
         }
 
-        return res.json({ ok: true });
+        return res.json({
+          ok: true,
+          message: 'Member access removed.'
+        });
       }
 
       return res.status(405).json({
@@ -244,7 +272,8 @@ module.exports = async (req, res) => {
 
     try {
       const r = await fetch(
-        'https://api.balldontlie.io/v1/' + route + '?' + p,
+        'https://api.balldontlie.io/v1/' +
+        route + '?' + p,
         {
           headers: {
             Authorization: NBA_API_KEY
@@ -254,12 +283,13 @@ module.exports = async (req, res) => {
 
       if (!r.ok) {
         return res.status(r.status).json({
-          error: 'NBA API returned ' + r.status +
-            '; retry later if rate limited.'
+          error: 'NBA API returned ' + r.status
         });
       }
 
-      return res.status(r.status).json(await r.json());
+      return res.status(r.status).json(
+        await r.json()
+      );
 
     } catch {
       return res.status(502).json({
@@ -268,7 +298,10 @@ module.exports = async (req, res) => {
     }
 
   } catch (error) {
-    console.error('XO Analytics server error:', error.message);
+    console.error(
+      'XO Analytics server error:',
+      error.message
+    );
 
     return res.status(500).json({
       error: 'XO Analytics server error. Check Vercel logs.'
