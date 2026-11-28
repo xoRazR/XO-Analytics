@@ -1,4 +1,3 @@
-
 const { createClient } = require('@supabase/supabase-js');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -14,8 +13,44 @@ let rosterTime = 0;
 let rosterPromise;
 
 const historyCache = new Map();
+const defenseCache = new Map();
+const defensePending = new Map();
 
-// ESPN CONNECTION
+const TEAM_ALIASES = {
+  SA: 'SAS',
+  GS: 'GSW',
+  NY: 'NYK',
+  NO: 'NOP',
+  UTAH: 'UTA',
+  WSH: 'WAS',
+  PHO: 'PHX',
+  BRK: 'BKN',
+  NJ: 'BKN'
+};
+
+function normalizeTeam(value) {
+  const team = String(value || '').trim().toUpperCase();
+  return TEAM_ALIASES[team] || team;
+}
+
+function normalizePosition(value) {
+  const p = String(value || '').trim().toUpperCase();
+
+  const positions = {
+    PG: 'PG',
+    'POINT GUARD': 'PG',
+    SG: 'SG',
+    'SHOOTING GUARD': 'SG',
+    SF: 'SF',
+    'SMALL FORWARD': 'SF',
+    PF: 'PF',
+    'POWER FORWARD': 'PF',
+    C: 'C',
+    CENTER: 'C'
+  };
+
+  return positions[p] || '';
+}
 
 async function espnFetch(url) {
   const r = await fetch(url, {
@@ -49,7 +84,32 @@ function numberOrNull(v) {
   return Number.isFinite(n) ? n : null;
 }
 
-// ESPN ROSTER LOOKUP
+function minutesValue(value) {
+  const clock = String(value ?? '')
+    .match(/^(\d+):([0-5]\d)$/);
+
+  return clock
+    ? Number(clock[1]) + Number(clock[2]) / 60
+    : numberOrNull(value);
+}
+
+// ESPN TEAM AND ROSTER LOOKUP
+
+async function loadTeams() {
+  const data = await espnFetch(
+    ESPN_SITE + '/teams?limit=100'
+  );
+
+  const teams = (
+    data.sports?.[0]?.leagues?.[0]?.teams || []
+  ).map(x => x.team).filter(Boolean);
+
+  if (teams.length < 30) {
+    throw new Error('ESPN team list incomplete');
+  }
+
+  return teams;
+}
 
 async function loadRosters() {
   if (
@@ -62,18 +122,7 @@ async function loadRosters() {
   if (rosterPromise) return rosterPromise;
 
   rosterPromise = (async () => {
-    const d = await espnFetch(
-      ESPN_SITE + '/teams?limit=100'
-    );
-
-    const teams = (
-      d.sports?.[0]?.leagues?.[0]?.teams || []
-    ).map(x => x.team).filter(Boolean);
-
-    if (teams.length < 30) {
-      throw new Error('ESPN team list incomplete');
-    }
-
+    const teams = await loadTeams();
     const players = [];
 
     function collect(items, team) {
@@ -91,7 +140,13 @@ async function loadRosters() {
           players.push({
             id,
             name,
-            team: team.abbreviation || ''
+            team: normalizeTeam(team.abbreviation),
+            position:
+              a.position?.abbreviation ||
+              a.position?.name ||
+              item.position?.abbreviation ||
+              item.position?.name ||
+              ''
           });
         }
       }
@@ -244,14 +299,7 @@ function parseGameLogs(data) {
         const pts = numberOrNull(stat('PTS'));
         const reb = numberOrNull(stat('REB'));
         const ast = numberOrNull(stat('AST'));
-
-        const clock = String(
-          stat('MIN') ?? ''
-        ).match(/^(\d+):([0-5]\d)$/);
-
-        const min = clock
-          ? Number(clock[1]) + Number(clock[2]) / 60
-          : numberOrNull(stat('MIN'));
+        const min = minutesValue(stat('MIN'));
 
         if (
           [pts, reb, ast, min].some(v => v === null)
@@ -275,7 +323,6 @@ function parseGameLogs(data) {
 
         games.push({
           id,
-
           date: new Date(time).toISOString(),
 
           opponent:
@@ -481,6 +528,541 @@ async function loadPlayerHistory(
   };
 }
 
+// DEFENSIVE DATA ENGINE
+
+async function getTeamByAbbreviation(abbreviation) {
+  const teams = await loadTeams();
+
+  const team = teams.find(
+    t => normalizeTeam(t.abbreviation) === abbreviation
+  );
+
+  if (!team) {
+    throw new Error('Unknown ESPN team: ' + abbreviation);
+  }
+
+  return team;
+}
+
+async function getRecentCompletedGames(teamId) {
+  const now = new Date();
+
+  const season =
+    now.getUTCMonth() >= 9
+      ? now.getUTCFullYear() + 1
+      : now.getUTCFullYear();
+
+  const data = await espnFetch(
+    ESPN_SITE +
+    '/teams/' +
+    encodeURIComponent(teamId) +
+    '/schedule?season=' +
+    season +
+    '&seasontype=2'
+  );
+
+  const events = (data.events || []).filter(event => {
+    const competition = event.competitions?.[0];
+
+    const status =
+      competition?.status?.type ||
+      event.status?.type;
+
+    const seasonType =
+      event.seasonType?.id ??
+      event.seasonType?.type ??
+      event.season?.type ??
+      data.seasonType?.id ??
+      data.seasonType?.type;
+
+    return (
+      status?.completed === true &&
+      status?.state === 'post' &&
+      Number(seasonType) === 2 &&
+      Date.parse(event.date) < Date.now() &&
+      /^\d+$/.test(String(event.id || ''))
+    );
+  });
+
+  const unique = [
+    ...new Map(
+      events.map(e => [String(e.id), e])
+    ).values()
+  ];
+
+  return unique.sort(
+    (a, b) =>
+      Date.parse(b.date) - Date.parse(a.date)
+  ).slice(0, 10);
+}
+
+function parseMadeAttempted(value) {
+  const match = String(value ?? '')
+    .trim()
+    .match(/^(\d+)-(\d+)$/);
+
+  if (!match) return null;
+
+  const made = Number(match[1]);
+  const attempts = Number(match[2]);
+
+  if (made > attempts) return null;
+
+  return { made, attempts };
+}
+
+function parseOpponentBoxscore(
+  summary,
+  defendingTeamId,
+  rosterMap
+) {
+  const groups = summary.boxscore?.players || [];
+
+  const opponents = groups.filter(
+    group =>
+      group.team?.id != null &&
+      String(group.team.id) !== String(defendingTeamId)
+  );
+
+  if (
+    opponents.length !== 1 ||
+    !groups.some(
+      g => String(g.team?.id) === String(defendingTeamId)
+    )
+  ) {
+    throw new Error('Opponent box score unavailable');
+  }
+
+  const opponent = opponents[0];
+  const players = new Map();
+
+  for (const group of opponent.statistics || []) {
+    const labels = (
+      group.labels ||
+      group.names ||
+      []
+    ).map(v => String(v).trim().toUpperCase());
+
+    if (
+      !['MIN', 'PTS', 'REB', 'AST'].every(
+        key => labels.includes(key)
+      )
+    ) {
+      continue;
+    }
+
+    for (const row of group.athletes || []) {
+      if (row.didNotPlay || row.active === false) {
+        continue;
+      }
+
+      const id = String(row.athlete?.id || '');
+
+      if (!id || players.has(id)) {
+        continue;
+      }
+
+      const stat = key =>
+        row.stats?.[labels.indexOf(key)];
+
+      const minutes = minutesValue(stat('MIN'));
+
+      if (minutes === null || minutes <= 0) {
+        continue;
+      }
+
+      const pts = numberOrNull(stat('PTS'));
+      const reb = numberOrNull(stat('REB'));
+      const ast = numberOrNull(stat('AST'));
+
+      const three =
+        parseMadeAttempted(stat('3PT'));
+
+      const threes = three
+        ? three.made
+        : numberOrNull(stat('3PM'));
+
+      if (
+        [pts, reb, ast, threes].some(
+          v => v === null || v < 0
+        )
+      ) {
+        continue;
+      }
+
+      const rosterPlayer = rosterMap.get(id);
+
+      const position =
+        normalizePosition(
+          row.athlete?.position?.abbreviation
+        ) ||
+        normalizePosition(
+          row.athlete?.position?.name
+        ) ||
+        normalizePosition(
+          rosterPlayer?.position
+        );
+
+      players.set(id, {
+        id,
+        name:
+          row.athlete?.displayName ||
+          rosterPlayer?.name ||
+          '',
+        position,
+        minutes,
+        pts,
+        reb,
+        ast,
+        threes
+      });
+    }
+  }
+
+  if (!players.size) {
+    throw new Error('No usable opposing player rows');
+  }
+
+  return {
+    opponentId: String(opponent.team.id),
+    players: [...players.values()]
+  };
+}
+
+function inspectShotData(summary, opponentId, players) {
+  const playerMap = new Map(
+    players.map(p => [p.id, p])
+  );
+
+  const shotRows = [];
+  const seen = new Set();
+
+  let shootingPlays = 0;
+  let missingShooter = 0;
+  let missingCoordinates = 0;
+  let missingPosition = 0;
+
+  for (const play of summary.plays || []) {
+    if (play.shootingPlay !== true) {
+      continue;
+    }
+
+    if (String(play.team?.id) !== opponentId) {
+      continue;
+    }
+
+    const pointsAttempted = Number(play.pointsAttempted);
+
+    if (![2, 3].includes(pointsAttempted)) {
+      continue;
+    }
+
+    if (typeof play.scoringPlay !== 'boolean') {
+      continue;
+    }
+
+    const playId = String(play.id || '');
+
+    if (!playId || seen.has(playId)) {
+      continue;
+    }
+
+    seen.add(playId);
+    shootingPlays++;
+
+    const shooterId = String(
+      play.participants?.[0]?.athlete?.id || ''
+    );
+
+    const shooter = playerMap.get(shooterId);
+
+    if (!shooter) {
+      missingShooter++;
+      continue;
+    }
+
+    if (!shooter.position) {
+      missingPosition++;
+      continue;
+    }
+
+    const x = numberOrNull(play.coordinate?.x);
+    const y = numberOrNull(play.coordinate?.y);
+
+    if (x === null || y === null) {
+      missingCoordinates++;
+      continue;
+    }
+
+    shotRows.push({
+      position: shooter.position,
+      x,
+      y,
+      made: play.scoringPlay,
+      pointsAttempted
+    });
+  }
+
+  return {
+    shotRows,
+    shootingPlays,
+    missingShooter,
+    missingCoordinates,
+    missingPosition
+  };
+}
+
+// COLLECT AND CACHE RECENT DEFENSIVE GAMES
+
+async function collectDefenseGames(team) {
+  const teamKey = String(team.id);
+
+  const cached = defenseCache.get(teamKey);
+
+  if (
+    cached &&
+    Date.now() - cached.time < 3600000
+  ) {
+    return cached.data;
+  }
+
+  if (defensePending.has(teamKey)) {
+    return defensePending.get(teamKey);
+  }
+
+  const pending = (async () => {
+    const [events, rosters] = await Promise.all([
+      getRecentCompletedGames(team.id),
+      loadRosters().catch(() => [])
+    ]);
+
+    if (!events.length) {
+      throw new Error(
+        'No verified completed regular-season games found'
+      );
+    }
+
+    const rosterMap = new Map(
+      rosters.map(p => [p.id, p])
+    );
+
+    const results = await Promise.allSettled(
+      events.map(async event => {
+        const summary = await espnFetch(
+          ESPN_SITE +
+          '/summary?event=' +
+          encodeURIComponent(event.id)
+        );
+
+        const boxscore = parseOpponentBoxscore(
+          summary,
+          team.id,
+          rosterMap
+        );
+
+        const shots = inspectShotData(
+          summary,
+          boxscore.opponentId,
+          boxscore.players
+        );
+
+        return {
+          id: String(event.id),
+          date: event.date,
+          players: boxscore.players,
+          shots
+        };
+      })
+    );
+
+    const games = [];
+    const unavailableGames = [];
+
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') {
+        games.push(result.value);
+      } else {
+        unavailableGames.push({
+          id: String(events[index].id),
+          error: result.reason?.message ||
+            'Game summary unavailable'
+        });
+      }
+    });
+
+    if (!games.length) {
+      throw new Error('No usable ESPN game summaries');
+    }
+
+    const data = {
+      games,
+      requestedGames: events.length,
+      unavailableGames,
+      updatedAt: new Date().toISOString()
+    };
+
+    if (defenseCache.size >= 30) {
+      defenseCache.delete(
+        defenseCache.keys().next().value
+      );
+    }
+
+    defenseCache.set(teamKey, {
+      time: Date.now(),
+      data
+    });
+
+    return data;
+  })();
+
+  defensePending.set(teamKey, pending);
+
+  try {
+    return await pending;
+  } finally {
+    defensePending.delete(teamKey);
+  }
+}
+
+// POSITION-SPECIFIC DEFENSIVE STATISTICS
+
+async function loadDefenseMetrics(
+  abbreviation,
+  position
+) {
+  const team = await getTeamByAbbreviation(
+    abbreviation
+  );
+
+  const data = await collectDefenseGames(team);
+
+  const positionRows = data.games.flatMap(
+    game => game.players.filter(
+      p => p.position === position
+    )
+  );
+
+  const metrics = {};
+
+  function addMetric(key, stat) {
+    const values = positionRows
+      .map(p => p[stat])
+      .filter(
+        v => typeof v === 'number' &&
+          Number.isFinite(v)
+      );
+
+    if (!values.length) return;
+
+    const total = values.reduce(
+      (sum, value) => sum + value,
+      0
+    );
+
+    metrics[key] = {
+      value: (total / values.length).toFixed(1),
+      label:
+        'Per opposing player game · ' +
+        values.length +
+        ' appearances'
+    };
+  }
+
+  addMetric('ptsAllowed', 'pts');
+  addMetric('astAllowed', 'ast');
+  addMetric('rebAllowed', 'reb');
+  addMetric('threesAllowed', 'threes');
+
+  const allPlayers = data.games.flatMap(
+    game => game.players
+  );
+
+  const allShots = data.games.flatMap(
+    game => game.shots.shotRows
+  );
+
+  const positionShots = allShots.filter(
+    shot => shot.position === position
+  );
+
+  const shootingPlayCount = data.games.reduce(
+    (sum, game) => sum + game.shots.shootingPlays,
+    0
+  );
+
+  const missingCoordinates = data.games.reduce(
+    (sum, game) => sum + game.shots.missingCoordinates,
+    0
+  );
+
+  const missingShooter = data.games.reduce(
+    (sum, game) => sum + game.shots.missingShooter,
+    0
+  );
+
+  const missingPosition = data.games.reduce(
+    (sum, game) => sum + game.shots.missingPosition,
+    0
+  );
+
+  return {
+    source:
+      'ESPN · ' +
+      data.games.length +
+      '/' +
+      data.requestedGames +
+      ' recent games · ' +
+      positionRows.length +
+      ' opposing ' +
+      position +
+      ' appearances',
+
+    team: abbreviation,
+    position,
+    updatedAt: data.updatedAt,
+
+    gamesLoaded: data.games.length,
+    requestedGames: data.requestedGames,
+    unavailableGames: data.unavailableGames,
+
+    metrics,
+
+    // Court percentages remain disabled until
+    // ESPN coordinate geometry is verified.
+    heatmap: [],
+
+    playTypesAvailable: false,
+    heatmapAvailable: false,
+
+    heatmapReason:
+      'Shot coordinates are being checked for valid court geometry.',
+
+    diagnostic: {
+      totalPlayerAppearances: allPlayers.length,
+
+      recognizedPositionAppearances:
+        allPlayers.filter(p => p.position).length,
+
+      unclassifiedPlayerAppearances:
+        allPlayers.filter(p => !p.position).length,
+
+      selectedPositionAppearances:
+        positionRows.length,
+
+      shootingPlays: shootingPlayCount,
+
+      shotsWithCoordinates: allShots.length,
+
+      selectedPositionShots:
+        positionShots.length,
+
+      missingCoordinates,
+      missingShooter,
+      missingPosition
+    }
+  };
+}
+
 // MAIN XO ANALYTICS SERVER
 
 module.exports = async (req, res) => {
@@ -540,8 +1122,9 @@ module.exports = async (req, res) => {
 
     // PRIVATE AUTHENTICATION
 
-    const token = (req.headers.authorization || '')
-      .replace(/^Bearer /i, '');
+    const token = String(
+      req.headers.authorization || ''
+    ).replace(/^Bearer /i, '');
 
     if (!token) {
       return res.status(401).json({
@@ -779,6 +1362,85 @@ module.exports = async (req, res) => {
       } catch (e) {
         return res.status(502).json({
           error: e.message
+        });
+      }
+    }
+
+    // LIVE DEFENSIVE DATA ROUTE
+
+    if (route === 'defense') {
+      if (req.method !== 'GET') {
+        return res.status(405).json({
+          error: 'Method not allowed'
+        });
+      }
+
+      const team = normalizeTeam(req.query.team);
+
+      const position = normalizePosition(
+        req.query.position
+      );
+
+      const validTeams = [
+        'ATL', 'BOS', 'BKN', 'CHA', 'CHI',
+        'CLE', 'DAL', 'DEN', 'DET', 'GSW',
+        'HOU', 'IND', 'LAC', 'LAL', 'MEM',
+        'MIA', 'MIL', 'MIN', 'NOP', 'NYK',
+        'OKC', 'ORL', 'PHI', 'PHX', 'POR',
+        'SAC', 'SAS', 'TOR', 'UTA', 'WAS'
+      ];
+
+      if (!validTeams.includes(team)) {
+        return res.status(400).json({
+          error: 'Valid NBA team required'
+        });
+      }
+
+      if (!position) {
+        return res.status(400).json({
+          error: 'Select PG, SG, SF, PF or C'
+        });
+      }
+
+      try {
+        const result = await loadDefenseMetrics(
+          team,
+          position
+        );
+
+        // Owner-only development diagnostics.
+        if (
+          owner &&
+          req.query.debug === '1'
+        ) {
+          const espnTeam =
+            await getTeamByAbbreviation(team);
+
+          const collected =
+            await collectDefenseGames(espnTeam);
+
+          const sampleShots = collected.games
+            .flatMap(game => game.shots.shotRows)
+            .slice(0, 100);
+
+          return res.json({
+            ...result,
+            sampleShots
+          });
+        }
+
+        return res.json(result);
+
+      } catch (error) {
+        console.error(
+          'ESPN defensive API error:',
+          error.message
+        );
+
+        return res.status(502).json({
+          error:
+            error.message ||
+            'Defensive statistics unavailable'
         });
       }
     }
