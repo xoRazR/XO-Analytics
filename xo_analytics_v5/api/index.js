@@ -1,0 +1,29 @@
+const {createClient}=require('@supabase/supabase-js');
+const fs=require('node:fs');
+const path=require('node:path');
+module.exports=async(req,res)=>{
+ res.setHeader('Cache-Control','no-store');
+ const {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,SUPABASE_SECRET_KEY,NBA_API_KEY,OWNER_EMAIL}=process.env;
+ if(!SUPABASE_URL||!SUPABASE_PUBLISHABLE_KEY||!SUPABASE_SECRET_KEY||!OWNER_EMAIL)return res.status(503).json({error:'Configure environment variables in Vercel.'});
+ const auth=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false}});
+ const admin=createClient(SUPABASE_URL,SUPABASE_SECRET_KEY,{auth:{persistSession:false}});
+ const route=req.query.route;
+ if(route==='config')return res.json({url:SUPABASE_URL,key:SUPABASE_PUBLISHABLE_KEY});
+ const token=(req.headers.authorization||'').replace(/^Bearer /,'');
+ if(!token)return res.status(401).json({error:'Sign in required'});
+ const {data:{user},error}=await auth.auth.getUser(token);
+ if(error||!user||user.banned_until&&new Date(user.banned_until)>new Date())return res.status(401).json({error:'Access denied'});
+ const owner=user.email?.toLowerCase()===OWNER_EMAIL.toLowerCase();
+ if(!owner&&user.app_metadata?.xo_member!==true)return res.status(403).json({error:'Membership required'});
+ if(route==='dashboard')return res.json({html:fs.readFileSync(path.join(process.cwd(),'dashboard.html'),'utf8'),owner});
+ if(route==='members'){
+ if(!owner)return res.status(403).json({error:'Owner only'});
+ if(req.method==='GET'){const {data,error}=await admin.auth.admin.listUsers({page:1,perPage:1000});return error?res.status(502).json({error:error.message}):res.json({users:data.users.filter(u=>u.app_metadata?.xo_member===true).map(u=>({id:u.id,email:u.email}))});}
+ if(req.method==='POST'){const email=String(req.body?.email||'').trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(400).json({error:'Invalid email'});const {data,error}=await admin.auth.admin.inviteUserByEmail(email);if(error)return res.status(400).json({error:error.message});const result=await admin.auth.admin.updateUserById(data.user.id,{app_metadata:{xo_member:true}});return result.error?res.status(502).json({error:'Invitation sent but membership grant failed; check Supabase.'}):res.json({ok:true});}
+ if(req.method==='DELETE'){const id=String(req.body?.id||'');const {data,error}=await admin.auth.admin.getUserById(id);if(error||!data.user||data.user.email?.toLowerCase()===OWNER_EMAIL.toLowerCase())return res.status(400).json({error:'Cannot remove account'});const r=await admin.auth.admin.updateUserById(id,{app_metadata:{xo_member:false}});return r.error?res.status(502).json({error:r.error.message}):res.json({ok:true});}
+ return res.status(405).end();}
+ if(req.method!=='GET'||!['players','games'].includes(route))return res.status(404).end();
+ if(!NBA_API_KEY)return res.status(503).json({error:'NBA API key missing'});
+ const p=new URLSearchParams({per_page:route==='players'?'25':'100'});for(const k of route==='players'?['search']:['start_date','end_date'])if(req.query[k])p.set(k,String(req.query[k]).slice(0,100));
+ try{const r=await fetch('https://api.balldontlie.io/v1/'+route+'?'+p,{headers:{Authorization:NBA_API_KEY}});return res.status(r.status).json(r.ok?await r.json():{error:'NBA API returned '+r.status+'; retry later if rate limited.'});}catch{return res.status(502).json({error:'NBA data unavailable'});}
+};

@@ -1,0 +1,19 @@
+{
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "dashboard.html"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/:route",
+      "destination": "/api/index?route=:route"
+    },
+    {
+      "source": "/dashboard.html",
+      "destination": "/"
+    }
+  ],
+  "outputDirectory": "public",
+  "buildCommand": "echo Ready"
+}
