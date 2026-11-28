@@ -54,11 +54,19 @@ iframe{
 #toolbar{
  padding:8px;
  display:flex;
+ flex-wrap:wrap;
  gap:12px
 }
 #toolbar button{width:auto}
-#members{padding:16px}
-#msg,#memberMsg{
+#members,#passwordPanel{
+ padding:24px;
+ margin:12px;
+ background:#121a2d;
+ border:1px solid #26334d;
+ border-radius:12px;
+ max-width:600px
+}
+#msg,#memberMsg,#passwordMsg{
  white-space:pre-wrap;
  overflow-wrap:anywhere
 }
@@ -67,9 +75,26 @@ iframe{
  color:#9baac2;
  font-size:13px
 }
-#list button{
+.memberRow{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ flex-wrap:wrap;
+ gap:12px;
+ padding:12px 0;
+ border-bottom:1px solid #26334d
+}
+.remove{
  width:auto;
- margin-left:12px
+ background:#47232d;
+ color:#ffb4b4;
+ border-color:#763c48
+}
+label{
+ display:block;
+ margin-top:10px;
+ color:#9baac2;
+ font-size:14px
 }
 </style>
 </head>
@@ -78,12 +103,12 @@ iframe{
 
 <main id="login">
  <h1>XO Analytics</h1>
- <p>Invite-only NBA research</p>
+ <p>Private NBA research platform</p>
 
  <form id="form">
   <input id="email"
    type="email"
-   placeholder="Email"
+   placeholder="Email address"
    autocomplete="email"
    required>
 
@@ -93,31 +118,14 @@ iframe{
    autocomplete="current-password"
    required>
 
-  <button id="signIn" disabled>Sign in</button>
- </form>
-
- <form id="setup" hidden>
-  <h2>Create your password</h2>
-  <p class="hint">
-   Choose a password with at least 12 characters.
-  </p>
-
-  <input id="newPassword"
-   type="password"
-   placeholder="New password"
-   autocomplete="new-password"
-   required>
-
-  <input id="confirmPassword"
-   type="password"
-   placeholder="Confirm password"
-   autocomplete="new-password"
-   required>
-
-  <button id="savePassword">
-   Save password and continue
+  <button id="signIn" disabled>
+   Sign in
   </button>
  </form>
+
+ <p class="hint">
+  Access is restricted to approved members.
+ </p>
 
  <p id="msg" role="status"></p>
 </main>
@@ -127,16 +135,88 @@ iframe{
  <div id="toolbar">
   <button id="logout">Sign out</button>
   <button id="manage" hidden>Manage members</button>
+  <button id="changePassword">Change password</button>
  </div>
 
  <section id="members" hidden>
-  <h2>Manage members</h2>
-  <input id="inviteEmail"
-   type="email"
-   placeholder="Member email">
-  <button id="invite">Invite member</button>
-  <p id="memberMsg"></p>
+
+  <h2>Create new member</h2>
+
+  <p class="hint">
+   Create an approved account instantly.
+   No invitation email is required.
+  </p>
+
+  <form id="memberForm">
+
+   <label for="memberEmail">Email address</label>
+   <input id="memberEmail"
+    type="email"
+    placeholder="Member email"
+    autocomplete="off"
+    required>
+
+   <label for="memberPassword">Initial password</label>
+   <input id="memberPassword"
+    type="password"
+    placeholder="At least 12 characters"
+    autocomplete="new-password"
+    minlength="12"
+    required>
+
+   <label for="memberConfirm">Confirm password</label>
+   <input id="memberConfirm"
+    type="password"
+    placeholder="Confirm password"
+    autocomplete="new-password"
+    required>
+
+   <button id="createMember">
+    Create Member
+   </button>
+
+  </form>
+
+  <p id="memberMsg" role="status"></p>
+
+  <h2>Approved members</h2>
   <div id="list"></div>
+
+ </section>
+
+ <section id="passwordPanel" hidden>
+
+  <h2>Change your password</h2>
+
+  <form id="passwordForm">
+
+   <input id="currentPassword"
+    type="password"
+    placeholder="Current password"
+    autocomplete="current-password"
+    required>
+
+   <input id="newPassword"
+    type="password"
+    placeholder="New password"
+    autocomplete="new-password"
+    minlength="12"
+    required>
+
+   <input id="confirmPassword"
+    type="password"
+    placeholder="Confirm new password"
+    autocomplete="new-password"
+    required>
+
+   <button id="savePassword">
+    Save new password
+   </button>
+
+  </form>
+
+  <p id="passwordMsg" role="status"></p>
+
  </section>
 
  <iframe id="frame"
@@ -154,28 +234,8 @@ const $ = id => document.getElementById(id);
 
 let client;
 
-const params = new URLSearchParams(
- location.hash.substring(1)
-);
-
-const invited =
- params.get('type') === 'invite' ||
- params.get('type') === 'recovery';
-
-if(invited){
- sessionStorage.setItem('xoPasswordSetup','true');
-}
-
 function message(text){
  $('msg').textContent = text;
-}
-
-function setupMode(){
- $('login').hidden = false;
- $('app').hidden = true;
- $('form').hidden = true;
- $('setup').hidden = false;
- message('');
 }
 
 async function api(route,opts={}){
@@ -200,13 +260,14 @@ async function api(route,opts={}){
  }
 
  if(!r.ok){
-  throw Error(d.error || 'Request failed');
+  throw Error(d.error || 'Request failed.');
  }
 
  return d;
 }
 
 async function show(){
+
  const d = await api('dashboard');
 
  $('frame').srcdoc = d.html.replace(
@@ -217,15 +278,20 @@ async function show(){
  $('login').hidden = true;
  $('app').hidden = false;
  $('manage').hidden = !d.owner;
+ $('members').hidden = true;
+
  message('');
 }
 
 window.xoFetch = async(url,opts={})=>{
+
  const target = new URL(url,location.origin);
 
- if(target.origin !== location.origin ||
-    !target.pathname.startsWith('/api/')){
-  throw Error('Invalid API destination');
+ if(
+  target.origin !== location.origin ||
+  !target.pathname.startsWith('/api/')
+ ){
+  throw Error('Invalid API destination.');
  }
 
  const {data} = await client.auth.getSession();
@@ -244,7 +310,9 @@ window.xoFetch = async(url,opts={})=>{
 };
 
 async function init(){
+
  try{
+
   const r = await fetch('/api/config');
   const c = await r.json();
 
@@ -254,29 +322,25 @@ async function init(){
    auth:{
     persistSession:true,
     autoRefreshToken:true,
-    detectSessionInUrl:true
+    detectSessionInUrl:false
    }
   });
+
+  sessionStorage.removeItem('xoPasswordSetup');
+
+  if(location.hash){
+   history.replaceState(null,'',location.pathname);
+  }
+
+  $('signIn').disabled = false;
 
   const {data,error} =
    await client.auth.getSession();
 
   if(error) throw error;
 
-  $('signIn').disabled = false;
-
   if(data.session){
-   if(sessionStorage.getItem('xoPasswordSetup') === 'true'){
-    setupMode();
-   }else{
-    await show();
-   }
-  }else{
-   sessionStorage.removeItem('xoPasswordSetup');
-
-   if(invited || params.get('error')){
-    message('Invitation session unavailable. Request a new invitation.');
-   }
+   await show();
   }
 
  }catch(e){
@@ -285,6 +349,7 @@ async function init(){
 }
 
 $('form').onsubmit = async e=>{
+
  e.preventDefault();
 
  if(!client) return;
@@ -293,6 +358,7 @@ $('form').onsubmit = async e=>{
  message('');
 
  try{
+
   const {error} =
    await client.auth.signInWithPassword({
     email:$('email').value.trim(),
@@ -301,7 +367,7 @@ $('form').onsubmit = async e=>{
 
   if(error) throw error;
 
-  sessionStorage.removeItem('xoPasswordSetup');
+  $('password').value = '';
 
   await show();
 
@@ -312,98 +378,68 @@ $('form').onsubmit = async e=>{
  }
 };
 
-$('setup').onsubmit = async e=>{
- e.preventDefault();
-
- const password = $('newPassword').value;
- const confirmation = $('confirmPassword').value;
-
- if(password.length < 12){
-  message('Your password must contain at least 12 characters.');
-  return;
- }
-
- if(password !== confirmation){
-  message('Your passwords do not match.');
-  return;
- }
-
- $('savePassword').disabled = true;
- message('Saving password...');
-
- try{
-  const {data} = await client.auth.getSession();
-
-  if(!data.session){
-   throw Error('Your invitation session has expired.');
-  }
-
-  const {error} = await client.auth.updateUser({
-   password:password
-  });
-
-  if(error) throw error;
-
-  sessionStorage.removeItem('xoPasswordSetup');
-
-  history.replaceState(null,'',location.pathname);
-
-  $('newPassword').value = '';
-  $('confirmPassword').value = '';
-
-  $('setup').hidden = true;
-  $('form').hidden = false;
-
-  message('Password saved successfully.');
-
-  await show();
-
- }catch(e){
-  message(e.message);
- }finally{
-  $('savePassword').disabled = false;
- }
-};
-
 $('logout').onclick = async()=>{
+
+ $('frame').srcdoc = '';
+
  await client.auth.signOut();
- sessionStorage.removeItem('xoPasswordSetup');
+
  location.href = '/';
 };
 
 async function list(){
+
  try{
+
   const d = await api('members');
 
   $('list').replaceChildren();
 
+  if(!d.users.length){
+   $('list').textContent = 'No approved members yet.';
+   return;
+  }
+
   for(const u of d.users){
+
    const row = document.createElement('div');
-   row.textContent = u.email+' ';
+   row.className = 'memberRow';
+
+   const email = document.createElement('span');
+   email.textContent = u.email;
 
    const b = document.createElement('button');
-   b.textContent = 'Remove';
+   b.textContent = 'Remove access';
+   b.className = 'remove';
 
    b.onclick = async()=>{
+
     if(!confirm('Remove access for '+u.email+'?')){
      return;
     }
 
+    b.disabled = true;
+
     try{
+
      await api('members',{
       method:'DELETE',
       body:JSON.stringify({id:u.id})
      });
 
-     $('memberMsg').textContent = 'Access removed.';
+     $('memberMsg').textContent =
+      'Member access removed.';
+
      await list();
 
     }catch(e){
      $('memberMsg').textContent = e.message;
+    }finally{
+     b.disabled = false;
     }
    };
 
-   row.append(b);
+   row.append(email,b);
    $('list').append(row);
   }
 
@@ -413,38 +449,134 @@ async function list(){
 }
 
 $('manage').onclick = ()=>{
+
  $('members').hidden = !$('members').hidden;
+ $('passwordPanel').hidden = true;
 
  if(!$('members').hidden){
   list();
  }
 };
 
-$('invite').onclick = async()=>{
- const email = $('inviteEmail').value.trim();
+$('memberForm').onsubmit = async e=>{
 
- if(!email){
-  $('memberMsg').textContent = 'Enter an email address.';
+ e.preventDefault();
+
+ const email = $('memberEmail').value.trim();
+ const password = $('memberPassword').value;
+ const confirmation = $('memberConfirm').value;
+
+ if(password.length < 12){
+  $('memberMsg').textContent =
+   'Password must contain at least 12 characters.';
   return;
  }
 
- $('invite').disabled = true;
+ if(password !== confirmation){
+  $('memberMsg').textContent =
+   'Passwords do not match.';
+  return;
+ }
+
+ $('createMember').disabled = true;
+
+ $('memberMsg').textContent =
+  'Creating member account...';
 
  try{
+
   await api('members',{
    method:'POST',
-   body:JSON.stringify({email})
+   body:JSON.stringify({
+    email,
+    password
+   })
   });
 
-  $('memberMsg').textContent = 'Invitation requested.';
-  $('inviteEmail').value = '';
+  $('memberMsg').textContent =
+   'Member created successfully. They can now sign in.';
+
+  $('memberForm').reset();
 
   await list();
 
  }catch(e){
   $('memberMsg').textContent = e.message;
  }finally{
-  $('invite').disabled = false;
+  $('createMember').disabled = false;
+ }
+};
+
+$('changePassword').onclick = ()=>{
+
+ $('passwordPanel').hidden =
+  !$('passwordPanel').hidden;
+
+ $('members').hidden = true;
+
+ $('passwordMsg').textContent = '';
+};
+
+$('passwordForm').onsubmit = async e=>{
+
+ e.preventDefault();
+
+ const current = $('currentPassword').value;
+ const password = $('newPassword').value;
+ const confirmation = $('confirmPassword').value;
+
+ if(password.length < 12){
+  $('passwordMsg').textContent =
+   'Password must contain at least 12 characters.';
+  return;
+ }
+
+ if(password !== confirmation){
+  $('passwordMsg').textContent =
+   'Passwords do not match.';
+  return;
+ }
+
+ $('savePassword').disabled = true;
+
+ $('passwordMsg').textContent =
+  'Updating password...';
+
+ try{
+
+  const {data,error:userError} =
+   await client.auth.getUser();
+
+  if(userError || !data.user?.email){
+   throw Error('Please sign in again.');
+  }
+
+  const {error:verifyError} =
+   await client.auth.signInWithPassword({
+    email:data.user.email,
+    password:current
+   });
+
+  if(verifyError){
+   throw Error('Current password is incorrect.');
+  }
+
+  const {error} =
+   await client.auth.updateUser({
+    password
+   });
+
+  if(error) throw error;
+
+  $('passwordForm').reset();
+
+  $('passwordMsg').textContent =
+   'Password changed successfully.';
+
+ }catch(e){
+  $('passwordMsg').textContent = e.message;
+ }finally{
+  $('savePassword').disabled = false;
  }
 };
 
