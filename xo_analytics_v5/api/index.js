@@ -47,7 +47,19 @@ function numberOrNull(value) {
   return Number.isFinite(n) ? n : null;
 }
 
-// ESPN NBA ROSTER LOOKUP
+function parseMinutes(value) {
+  const text = String(value ?? '').trim();
+  const match = text.match(/^(\d+):([0-5]\d)$/);
+
+  if (match) {
+    return Number(match[1]) +
+      Number(match[2]) / 60;
+  }
+
+  return numberOrNull(value);
+}
+
+// ESPN ROSTER LOOKUP
 async function loadRosters() {
   if (
     rosterCache &&
@@ -81,7 +93,6 @@ async function loadRosters() {
         }
 
         const athlete = item.athlete || item;
-
         const id = String(athlete.id || '');
 
         const name =
@@ -160,7 +171,7 @@ async function findPlayer(name) {
   return matches[0];
 }
 
-// CONVERT ESPN GAME LOGS
+// IMPROVED ESPN GAME LOG PARSER
 function parseGameLogs(data) {
   const labels = (data.labels || []).map(
     v => String(v).trim().toUpperCase()
@@ -170,92 +181,200 @@ function parseGameLogs(data) {
 
   if (!required.every(k => labels.includes(k))) {
     throw new Error(
-      'ESPN statistics format not recognized'
+      'ESPN labels not recognized: ' +
+      labels.join(', ')
     );
   }
 
   const rows = [];
   const seen = new Set();
+  const eventMap = new Map();
+  const records = [];
 
+  const diagnostic = {
+    regularSeasons: 0,
+    recordsFound: 0,
+    missingEvent: 0,
+    invalidDate: 0,
+    missingStats: 0,
+    zeroMinutes: 0,
+    futureGames: 0,
+    duplicates: 0
+  };
+
+  // Support both event dictionaries and event arrays.
+  if (Array.isArray(data.events)) {
+    for (const event of data.events) {
+      const id = String(
+        event.id || event.eventId || ''
+      );
+
+      if (id) eventMap.set(id, event);
+    }
+  } else {
+    for (const [id, event] of Object.entries(
+      data.events || {}
+    )) {
+      eventMap.set(String(id), event);
+    }
+  }
+
+  // Locate nested records containing statistics.
+  function collectRecords(node) {
+    if (!node || typeof node !== 'object') {
+      return;
+    }
+
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        collectRecords(item);
+      }
+      return;
+    }
+
+    if (
+      (node.eventId || node.id) &&
+      Array.isArray(node.stats)
+    ) {
+      records.push(node);
+    }
+
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'stats') continue;
+
+      if (value && typeof value === 'object') {
+        collectRecords(value);
+      }
+    }
+  }
+
+  // Regular season only.
   for (const season of data.seasonTypes || []) {
     if (!/regular season/i.test(season.name || '')) {
       continue;
     }
 
-    for (const category of season.categories || []) {
-      const events = Array.isArray(category.events)
-        ? category.events
-        : [];
-
-      for (const event of events) {
-        const id = String(event.eventId || '');
-
-        if (!id || seen.has(id)) continue;
-        if (!Array.isArray(event.stats)) continue;
-
-        const info = data.events?.[id];
-
-        if (!info) continue;
-
-        const date = info.gameDate || info.date;
-
-        if (
-          !date ||
-          !Number.isFinite(Date.parse(date)) ||
-          Date.parse(date) > Date.now()
-        ) {
-          continue;
-        }
-
-        const stat = key =>
-          event.stats[labels.indexOf(key)];
-
-        const pts = numberOrNull(stat('PTS'));
-        const reb = numberOrNull(stat('REB'));
-        const ast = numberOrNull(stat('AST'));
-        const min = numberOrNull(stat('MIN'));
-
-        if (
-          [pts, reb, ast, min].some(v => v === null) ||
-          min <= 0
-        ) {
-          continue;
-        }
-
-        const three = String(stat('3PT') || '');
-        const made = three.match(/^(\d+)-(\d+)$/);
-
-        seen.add(id);
-
-        rows.push({
-          id,
-          date,
-          opponent:
-            info.opponent?.abbreviation ||
-            info.opponent?.displayName ||
-            info.opponent?.name ||
-            'Unknown',
-          opponentId: info.opponent?.id || null,
-          result: info.gameResult || null,
-          pts,
-          reb,
-          ast,
-          min,
-          threes: made ? Number(made[1]) : null,
-          stl: numberOrNull(stat('STL')),
-          blk: numberOrNull(stat('BLK')),
-          pra: pts + reb + ast,
-          pr: pts + reb,
-          pa: pts + ast,
-          ra: reb + ast
-        });
-      }
-    }
+    diagnostic.regularSeasons++;
+    collectRecords(season.categories || season);
   }
 
-  return rows.sort(
+  diagnostic.recordsFound = records.length;
+
+  for (const record of records) {
+    const id = String(
+      record.eventId || record.id || ''
+    );
+
+    if (!id) continue;
+
+    if (seen.has(id)) {
+      diagnostic.duplicates++;
+      continue;
+    }
+
+    const info = eventMap.get(id);
+
+    if (!info) {
+      diagnostic.missingEvent++;
+      continue;
+    }
+
+    // ESPN may use several date field names.
+    const rawDate =
+      info.gameDate ||
+      info.date ||
+      info.startDate ||
+      info.eventDate ||
+      record.gameDate ||
+      record.date;
+
+    const timestamp = Date.parse(rawDate);
+
+    if (!Number.isFinite(timestamp)) {
+      diagnostic.invalidDate++;
+      continue;
+    }
+
+    if (timestamp > Date.now()) {
+      diagnostic.futureGames++;
+      continue;
+    }
+
+    const stat = key => {
+      const index = labels.indexOf(key);
+
+      return index >= 0
+        ? record.stats[index]
+        : null;
+    };
+
+    const pts = numberOrNull(stat('PTS'));
+    const reb = numberOrNull(stat('REB'));
+    const ast = numberOrNull(stat('AST'));
+    const min = parseMinutes(stat('MIN'));
+
+    if (
+      [pts, reb, ast, min].some(v => v === null)
+    ) {
+      diagnostic.missingStats++;
+      continue;
+    }
+
+    if (min <= 0) {
+      diagnostic.zeroMinutes++;
+      continue;
+    }
+
+    const three = String(stat('3PT') || '').trim();
+    const made = three.match(/^(\d+)-(\d+)$/);
+
+    const threes = made
+      ? Number(made[1])
+      : numberOrNull(stat('3PM'));
+
+    const opponent = info.opponent || {};
+
+    seen.add(id);
+
+    rows.push({
+      id,
+      date: new Date(timestamp).toISOString(),
+      opponent:
+        opponent.abbreviation ||
+        opponent.team?.abbreviation ||
+        opponent.displayName ||
+        opponent.name ||
+        'Unknown',
+      opponentId:
+        opponent.id ||
+        opponent.team?.id ||
+        null,
+      result: info.gameResult || null,
+      pts,
+      reb,
+      ast,
+      min,
+      threes,
+      stl: numberOrNull(stat('STL')),
+      blk: numberOrNull(stat('BLK')),
+      pra: pts + reb + ast,
+      pr: pts + reb,
+      pa: pts + ast,
+      ra: reb + ast
+    });
+  }
+
+  rows.sort(
     (a, b) => Date.parse(b.date) - Date.parse(a.date)
   );
+
+  diagnostic.eventCount = eventMap.size;
+  diagnostic.usableGames = rows.length;
+
+  return {
+    games: rows,
+    diagnostic
+  };
 }
 
 module.exports = async (req, res) => {
@@ -563,14 +682,27 @@ module.exports = async (req, res) => {
           '/gamelog'
         );
 
-        const games = parseGameLogs(data);
+        const { games, diagnostic } =
+          parseGameLogs(data);
 
         if (!games.length) {
+          console.error(
+            'ESPN parsing diagnostic:',
+            JSON.stringify(diagnostic)
+          );
+
           return res.status(404).json({
             error:
-              'Player matched: ' +
-              player.name +
-              '. No usable regular season logs found.'
+              'Player matched: ' + player.name +
+              '. Records: ' + diagnostic.recordsFound +
+              ', events: ' + diagnostic.eventCount +
+              ', missing events: ' + diagnostic.missingEvent +
+              ', invalid dates: ' + diagnostic.invalidDate +
+              ', missing stats: ' + diagnostic.missingStats +
+              ', zero minutes: ' + diagnostic.zeroMinutes +
+              ', future games: ' + diagnostic.futureGames +
+              ', regular seasons: ' + diagnostic.regularSeasons,
+            diagnostic
           });
         }
 
@@ -583,7 +715,8 @@ module.exports = async (req, res) => {
           },
           updatedAt: new Date().toISOString(),
           gameCount: games.length,
-          games
+          games,
+          diagnostic
         });
 
       } catch (e) {
