@@ -653,6 +653,7 @@ function parseOpponentBoxscore(
 
   const opponent = opponents[0];
   const players = new Map();
+  const boxAudit = [];
 
   for (const group of opponent.statistics || []) {
     const labels = (
@@ -661,6 +662,7 @@ function parseOpponentBoxscore(
       []
     ).map(v => String(v).trim().toUpperCase());
 
+    boxAudit.push({labels, name: group.name, rows: (group.athletes || []).map(row => ({id: row.athlete?.id, name: row.athlete?.displayName, starter: row.starter, active: row.active, didNotPlay: row.didNotPlay, stats: row.stats}))});
     if (
       !['MIN', 'PTS', 'REB', 'AST'].every(
         key => labels.includes(key)
@@ -670,7 +672,8 @@ function parseOpponentBoxscore(
     }
 
     for (const row of group.athletes || []) {
-      if (row.didNotPlay || row.active === false) {
+      // Include bench players who recorded positive minutes.
+      if (row.didNotPlay === true) {
         continue;
       }
 
@@ -767,7 +770,7 @@ function parseOpponentBoxscore(
 
   return {
     opponentId: String(opponent.team.id),
-    players: [...players.values()]
+    players: [...players.values()], boxAudit
   };
 }
 
@@ -915,6 +918,7 @@ async function collectDefenseGames(team) {
           id: String(event.id),
           date: event.date,
           players: boxscore.players,
+          boxAudit: boxscore.boxAudit,
           shots
         };
       })
@@ -1518,6 +1522,7 @@ module.exports = async (req, res) => {
 
           return res.json({
             ...result,
+            diagnostic: {...result.diagnostic, revision: "box-audit-1", boxAudit: collected.games.slice(0, 1).map(g => ({id:g.id, includedIds:g.players.map(p=>p.id), groups:g.boxAudit}))},
             sampleShots
           });
         }
