@@ -1,2 +1,455 @@
-<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>XO Analytics</title><style>body{background:#0b1020;color:#edf3ff;font:16px system-ui;margin:0}main{max-width:440px;margin:12vh auto;padding:24px;background:#121a2d;border-radius:16px}h1{color:#9be15d}input,button{box-sizing:border-box;padding:12px;margin:6px 0;width:100%;border-radius:8px;border:1px solid #526078;font:inherit}button{background:#9be15d;color:#102010;cursor:pointer}iframe{width:100%;height:90vh;border:0}#toolbar{padding:8px;display:flex;gap:12px}#toolbar button{width:auto}#members{padding:16px}#msg{white-space:pre-wrap}</style><main id="login"><h1>XO Analytics</h1><p>Invite-only NBA research</p><form id="form"><input id="email" type="email" placeholder="Email" required><input id="password" type="password" placeholder="Password" required><button>Sign in</button></form><button id="setpass" hidden>Set password for invited account</button><p id="msg"></p></main><section id="app" hidden><div id="toolbar"><button id="logout">Sign out</button><button id="manage" hidden>Manage members</button></div><section id="members" hidden><input id="inviteEmail" type="email" placeholder="Member email"><button id="invite">Invite member</button><p id="memberMsg"></p><div id="list"></div></section><iframe id="frame" title="XO Analytics dashboard" sandbox="allow-scripts allow-same-origin"></iframe></section><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script>
-const $=id=>document.getElementById(id);let client,session;const invited=location.hash.includes('type=invite')||location.hash.includes('type=recovery');async function api(route,opts={}){const {data}=await client.auth.getSession();const r=await fetch('/api/'+route,{...opts,headers:{'Content-Type':'application/json',Authorization:'Bearer '+(data.session?.access_token||'')}});const d=await r.json();if(!r.ok)throw Error(d.error);return d}async function show(){try{const d=await api('dashboard');$('frame').srcdoc=d.html.replace('<script>','<script>window.fetch=(url,opts)=>parent.xoFetch(url,opts);');$('login').hidden=true;$('app').hidden=false;$('manage').hidden=!d.owner}catch(e){$('msg').textContent=e.message}}window.xoFetch=async(url,opts={})=>{const {data}=await client.auth.getSession();return fetch(url,{...opts,headers:{...opts.headers,Authorization:'Bearer '+(data.session?.access_token||'')}})};async function init(){try{const r=await fetch('/api/config');const c=await r.json();if(!r.ok)throw Error(c.error);client=supabase.createClient(c.url,c.key);const {data}=await client.auth.getSession();session=data.session;if(session){if(invited){$('setpass').hidden=false;$('form').hidden=true}else await show()}}catch(e){$('msg').textContent=e.message}}$('form').onsubmit=async e=>{e.preventDefault();const {error}=await client.auth.signInWithPassword({email:$('email').value,password:$('password').value});if(error)$('msg').textContent=error.message;else await show()};$('setpass').onclick=async()=>{const p=prompt('Choose a strong password (at least 12 characters)');if(!p||p.length<12)return;const {error}=await client.auth.updateUser({password:p});if(error)$('msg').textContent=error.message;else await show()};$('logout').onclick=async()=>{await client.auth.signOut();location.href='/'};async function list(){try{const d=await api('members');$('list').replaceChildren();for(const u of d.users){const row=document.createElement('div');row.textContent=u.email+' ';const b=document.createElement('button');b.textContent='Remove';b.onclick=async()=>{try{await api('members',{method:'DELETE',body:JSON.stringify({id:u.id})});await list()}catch(e){$('memberMsg').textContent=e.message}};row.append(b);$('list').append(row)}}catch(e){$('memberMsg').textContent=e.message}}$('manage').onclick=()=>{$('members').hidden=!$('members').hidden;if(!$('members').hidden)list()};$('invite').onclick=async()=>{try{await api('members',{method:'POST',body:JSON.stringify({email:$('inviteEmail').value})});$('memberMsg').textContent='Invitation requested';await list()}catch(e){$('memberMsg').textContent=e.message}};init();</script></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>XO Analytics</title>
+
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{
+ background:#0b1020;
+ color:#edf3ff;
+ font:16px system-ui;
+ margin:0
+}
+main{
+ max-width:440px;
+ margin:12vh auto;
+ padding:28px;
+ background:#121a2d;
+ border:1px solid #26334d;
+ border-radius:16px
+}
+h1{color:#9be15d;margin-top:0}
+h2{font-size:20px}
+input,button{
+ padding:12px;
+ margin:6px 0;
+ width:100%;
+ border-radius:8px;
+ border:1px solid #526078;
+ font:inherit
+}
+input{
+ background:#18233a;
+ color:#edf3ff
+}
+button{
+ background:#9be15d;
+ color:#102010;
+ cursor:pointer;
+ font-weight:600
+}
+button:disabled{
+ opacity:.5;
+ cursor:wait
+}
+iframe{
+ width:100%;
+ height:90vh;
+ border:0
+}
+#toolbar{
+ padding:8px;
+ display:flex;
+ gap:12px
+}
+#toolbar button{width:auto}
+#members{padding:16px}
+#msg,#memberMsg{
+ white-space:pre-wrap;
+ overflow-wrap:anywhere
+}
+#msg{color:#ff9696}
+.hint{
+ color:#9baac2;
+ font-size:13px
+}
+#list button{
+ width:auto;
+ margin-left:12px
+}
+</style>
+</head>
+
+<body>
+
+<main id="login">
+ <h1>XO Analytics</h1>
+ <p>Invite-only NBA research</p>
+
+ <form id="form">
+  <input id="email"
+   type="email"
+   placeholder="Email"
+   autocomplete="email"
+   required>
+
+  <input id="password"
+   type="password"
+   placeholder="Password"
+   autocomplete="current-password"
+   required>
+
+  <button id="signIn" disabled>Sign in</button>
+ </form>
+
+ <form id="setup" hidden>
+  <h2>Create your password</h2>
+  <p class="hint">
+   Choose a password with at least 12 characters.
+  </p>
+
+  <input id="newPassword"
+   type="password"
+   placeholder="New password"
+   autocomplete="new-password"
+   required>
+
+  <input id="confirmPassword"
+   type="password"
+   placeholder="Confirm password"
+   autocomplete="new-password"
+   required>
+
+  <button id="savePassword">
+   Save password and continue
+  </button>
+ </form>
+
+ <p id="msg" role="status"></p>
+</main>
+
+<section id="app" hidden>
+
+ <div id="toolbar">
+  <button id="logout">Sign out</button>
+  <button id="manage" hidden>Manage members</button>
+ </div>
+
+ <section id="members" hidden>
+  <h2>Manage members</h2>
+  <input id="inviteEmail"
+   type="email"
+   placeholder="Member email">
+  <button id="invite">Invite member</button>
+  <p id="memberMsg"></p>
+  <div id="list"></div>
+ </section>
+
+ <iframe id="frame"
+  title="XO Analytics dashboard"
+  sandbox="allow-scripts allow-same-origin">
+ </iframe>
+
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+
+const $ = id => document.getElementById(id);
+
+let client;
+
+const params = new URLSearchParams(
+ location.hash.substring(1)
+);
+
+const invited =
+ params.get('type') === 'invite' ||
+ params.get('type') === 'recovery';
+
+if(invited){
+ sessionStorage.setItem('xoPasswordSetup','true');
+}
+
+function message(text){
+ $('msg').textContent = text;
+}
+
+function setupMode(){
+ $('login').hidden = false;
+ $('app').hidden = true;
+ $('form').hidden = true;
+ $('setup').hidden = false;
+ message('');
+}
+
+async function api(route,opts={}){
+ const {data} = await client.auth.getSession();
+
+ const r = await fetch('/api/'+route,{
+  ...opts,
+  headers:{
+   'Content-Type':'application/json',
+   Authorization:'Bearer '+(
+    data.session?.access_token || ''
+   )
+  }
+ });
+
+ let d;
+
+ try{
+  d = await r.json();
+ }catch{
+  throw Error('Server returned an invalid response.');
+ }
+
+ if(!r.ok){
+  throw Error(d.error || 'Request failed');
+ }
+
+ return d;
+}
+
+async function show(){
+ const d = await api('dashboard');
+
+ $('frame').srcdoc = d.html.replace(
+  '<script>',
+  '<script>window.fetch=(url,opts)=>parent.xoFetch(url,opts);'
+ );
+
+ $('login').hidden = true;
+ $('app').hidden = false;
+ $('manage').hidden = !d.owner;
+ message('');
+}
+
+window.xoFetch = async(url,opts={})=>{
+ const target = new URL(url,location.origin);
+
+ if(target.origin !== location.origin ||
+    !target.pathname.startsWith('/api/')){
+  throw Error('Invalid API destination');
+ }
+
+ const {data} = await client.auth.getSession();
+
+ const headers = new Headers(opts.headers || {});
+
+ headers.set(
+  'Authorization',
+  'Bearer '+(data.session?.access_token || '')
+ );
+
+ return fetch(target.href,{
+  ...opts,
+  headers
+ });
+};
+
+async function init(){
+ try{
+  const r = await fetch('/api/config');
+  const c = await r.json();
+
+  if(!r.ok) throw Error(c.error);
+
+  client = supabase.createClient(c.url,c.key,{
+   auth:{
+    persistSession:true,
+    autoRefreshToken:true,
+    detectSessionInUrl:true
+   }
+  });
+
+  const {data,error} =
+   await client.auth.getSession();
+
+  if(error) throw error;
+
+  $('signIn').disabled = false;
+
+  if(data.session){
+   if(sessionStorage.getItem('xoPasswordSetup') === 'true'){
+    setupMode();
+   }else{
+    await show();
+   }
+  }else{
+   sessionStorage.removeItem('xoPasswordSetup');
+
+   if(invited || params.get('error')){
+    message('Invitation session unavailable. Request a new invitation.');
+   }
+  }
+
+ }catch(e){
+  message(e.message);
+ }
+}
+
+$('form').onsubmit = async e=>{
+ e.preventDefault();
+
+ if(!client) return;
+
+ $('signIn').disabled = true;
+ message('');
+
+ try{
+  const {error} =
+   await client.auth.signInWithPassword({
+    email:$('email').value.trim(),
+    password:$('password').value
+   });
+
+  if(error) throw error;
+
+  sessionStorage.removeItem('xoPasswordSetup');
+
+  await show();
+
+ }catch(e){
+  message(e.message);
+ }finally{
+  $('signIn').disabled = false;
+ }
+};
+
+$('setup').onsubmit = async e=>{
+ e.preventDefault();
+
+ const password = $('newPassword').value;
+ const confirmation = $('confirmPassword').value;
+
+ if(password.length < 12){
+  message('Your password must contain at least 12 characters.');
+  return;
+ }
+
+ if(password !== confirmation){
+  message('Your passwords do not match.');
+  return;
+ }
+
+ $('savePassword').disabled = true;
+ message('Saving password...');
+
+ try{
+  const {data} = await client.auth.getSession();
+
+  if(!data.session){
+   throw Error('Your invitation session has expired.');
+  }
+
+  const {error} = await client.auth.updateUser({
+   password:password
+  });
+
+  if(error) throw error;
+
+  sessionStorage.removeItem('xoPasswordSetup');
+
+  history.replaceState(null,'',location.pathname);
+
+  $('newPassword').value = '';
+  $('confirmPassword').value = '';
+
+  $('setup').hidden = true;
+  $('form').hidden = false;
+
+  message('Password saved successfully.');
+
+  await show();
+
+ }catch(e){
+  message(e.message);
+ }finally{
+  $('savePassword').disabled = false;
+ }
+};
+
+$('logout').onclick = async()=>{
+ await client.auth.signOut();
+ sessionStorage.removeItem('xoPasswordSetup');
+ location.href = '/';
+};
+
+async function list(){
+ try{
+  const d = await api('members');
+
+  $('list').replaceChildren();
+
+  for(const u of d.users){
+   const row = document.createElement('div');
+   row.textContent = u.email+' ';
+
+   const b = document.createElement('button');
+   b.textContent = 'Remove';
+
+   b.onclick = async()=>{
+    if(!confirm('Remove access for '+u.email+'?')){
+     return;
+    }
+
+    try{
+     await api('members',{
+      method:'DELETE',
+      body:JSON.stringify({id:u.id})
+     });
+
+     $('memberMsg').textContent = 'Access removed.';
+     await list();
+
+    }catch(e){
+     $('memberMsg').textContent = e.message;
+    }
+   };
+
+   row.append(b);
+   $('list').append(row);
+  }
+
+ }catch(e){
+  $('memberMsg').textContent = e.message;
+ }
+}
+
+$('manage').onclick = ()=>{
+ $('members').hidden = !$('members').hidden;
+
+ if(!$('members').hidden){
+  list();
+ }
+};
+
+$('invite').onclick = async()=>{
+ const email = $('inviteEmail').value.trim();
+
+ if(!email){
+  $('memberMsg').textContent = 'Enter an email address.';
+  return;
+ }
+
+ $('invite').disabled = true;
+
+ try{
+  await api('members',{
+   method:'POST',
+   body:JSON.stringify({email})
+  });
+
+  $('memberMsg').textContent = 'Invitation requested.';
+  $('inviteEmail').value = '';
+
+  await list();
+
+ }catch(e){
+  $('memberMsg').textContent = e.message;
+ }finally{
+  $('invite').disabled = false;
+ }
+};
+
+init();
+
+</script>
+</body>
+</html>
