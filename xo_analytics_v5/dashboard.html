@@ -121,6 +121,11 @@ header{flex-wrap:wrap}
 .column:last-child{grid-column:auto}
 footer{flex-direction:column}
 }
+
+.sport-tabs{display:flex;gap:8px;margin:0 8px 14px;border-bottom:1px solid var(--border);padding-bottom:10px}
+.sport-tabs button{min-width:110px;font-weight:bold;padding:10px 20px}
+#nbaView[hidden],#nflView[hidden],#nbaSearch[hidden]{display:none!important}
+.nfl-placeholder{padding:24px;line-height:1.6}
 </style>
 </head>
 <body>
@@ -131,17 +136,22 @@ footer{flex-direction:column}
     <div class="logo">XO</div>
     <div>
       <h1>XO ANALYTICS</h1>
-      <small>NBA RESEARCH</small>
+      <small id="sportBrand">NBA RESEARCH</small>
     </div>
   </div>
 
-  <div class="search">
+  <div class="search" id="nbaSearch">
     <input id="search" placeholder="Search any NBA player..." autocomplete="off">
     <div id="results" class="results" hidden></div>
   </div>
 
   <button id="themeBtn">☀ Light mode</button>
 </header>
+<nav class="sport-tabs" aria-label="Choose sport">
+  <button type="button" id="nbaTab" class="active" aria-pressed="true">NBA</button>
+  <button type="button" id="nflTab" aria-pressed="false">NFL</button>
+</nav>
+<div id="nbaView">
 
 <section class="panel hero">
   <div class="profile">
@@ -543,6 +553,23 @@ footer{flex-direction:column}
   <span id="connection">Connecting to data sources...</span>
   <span>Research only · Not betting advice</span>
 </footer>
+</div>
+<div id="nflView" hidden>
+  <section class="panel">
+    <div class="heading"><h3>NFL Player Research</h3></div>
+    <div class="nfl-placeholder">
+      <h2>NFL Analytics</h2>
+      <p class="muted">NFL data is not connected yet. This is the new football workspace.</p>
+      <div class="summary">
+        <div><small>Player game logs</small><strong>—</strong></div>
+        <div><small>Opponent history</small><strong>—</strong></div>
+        <div><small>Position defense</small><strong>—</strong></div>
+      </div>
+      <p class="note">Passing, rushing, receiving and prop research will appear once the NFL backend is connected.</p>
+    </div>
+  </section>
+  <footer><span>XO ANALYTICS · NFL RESEARCH</span><span>NFL data not connected</span></footer>
+</div>
 
 </div>
 
@@ -2059,6 +2086,22 @@ diagnosticButton.onclick = async () => {
   }
 };
 
+
+// Sport navigation: preserve the NBA dashboard and its current state.
+function switchSport(sport){
+  const nba=sport==='NBA';
+  $('nbaView').hidden=!nba;
+  $('nbaSearch').hidden=!nba;
+  $('nflView').hidden=nba;
+  $('sportBrand').textContent=sport+' RESEARCH';
+  $('nbaTab').classList.toggle('active',nba);
+  $('nflTab').classList.toggle('active',!nba);
+  $('nbaTab').setAttribute('aria-pressed',String(nba));
+  $('nflTab').setAttribute('aria-pressed',String(!nba));
+  $('results').hidden=true;
+}
+$('nbaTab').onclick=()=>switchSport('NBA');
+$('nflTab').onclick=()=>switchSport('NFL');
 </script>
 </body>
 </html>
