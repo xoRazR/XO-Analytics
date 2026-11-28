@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>XO Analytics V6</title>
+<title>XO Analytics V6.1</title>
 <style>
 :root {
   --bg:#080e19;--panel:#101b2d;--surface:#142238;
@@ -255,7 +255,7 @@ footer{flex-direction:column}
 </div>
 
 <footer>
-  <span>XO ANALYTICS V6 · NBA RESEARCH PLATFORM</span>
+  <span>XO ANALYTICS V6.1 · NBA RESEARCH PLATFORM</span>
   <span id="connection">Connecting to data sources...</span>
   <span>Research only · Not betting advice</span>
 </footer>
@@ -527,7 +527,6 @@ $('defenseStatus').textContent=
 'Checking the defensive-data endpoint for verified position-specific metrics...';
 
 try{
-// This endpoint must be implemented by the backend before live metrics can appear.
 const data=await api(
 '/api/defense?team='+encodeURIComponent(team)+
 '&position='+encodeURIComponent(position)
@@ -553,9 +552,7 @@ button.addEventListener('click',()=>{
 setDefensePosition(button.dataset.position);
 });
 });
-</script>
 
-<script>
 async function choosePlayer(p){
 const version=++playerVersion;
 ++searchVersion;
