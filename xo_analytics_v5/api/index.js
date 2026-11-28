@@ -1054,6 +1054,33 @@ async function loadDefenseMetrics(
     0
   );
 
+  // Approximate ESPN-coordinate zones, not official NBA tracking zones.
+  const zones = Object.fromEntries(['leftcorner','leftwing','leftmidrange','paint','rightmidrange','rightwing','rightcorner','top'].map(zone => [zone,{zone,made:0,attempts:0}]));
+  let outsideCourtShots = 0;
+  for (const shot of positionShots) {
+    const {x,y,pointsAttempted,made} = shot;
+    if (x < 0 || x > 50 || y < 0 || y > 47) {
+      outsideCourtShots++;
+      continue;
+    }
+    let zone;
+    if (pointsAttempted === 3) {
+      if (y <= 10 && x <= 3) zone = 'leftcorner';
+      else if (y <= 10 && x >= 47) zone = 'rightcorner';
+      else if (x < 17) zone = 'leftwing';
+      else if (x > 33) zone = 'rightwing';
+      else zone = 'top';
+    } else {
+      if (x >= 17 && x <= 33 && y <= 14) zone = 'paint';
+      else zone = x < 25 ? 'leftmidrange' : 'rightmidrange';
+    }
+    zones[zone].attempts++;
+    if (made) zones[zone].made++;
+  }
+  const heatmap = Object.values(zones).map(z => ({...z,fgPct:z.attempts ? z.made/z.attempts : null}));
+  const mappedShots = heatmap.reduce((sum,z)=>sum+z.attempts,0);
+  const heatmapReady = mappedShots > 0 && missingShooter === 0 && missingCoordinates === 0 && missingPosition === 0 && data.games.length === data.requestedGames;
+
   const positionNames = {
     G: 'Guard',
     F: 'Forward',
@@ -1105,16 +1132,12 @@ async function loadDefenseMetrics(
 
     metrics,
 
-    // Court percentages remain disabled until
-    // ESPN coordinate geometry is verified.
-
-    heatmap: [],
-
+    heatmap: heatmapReady ? heatmap : [],
     playTypesAvailable: false,
-    heatmapAvailable: false,
-
-    heatmapReason:
-      'Shot coordinates are being checked for valid court geometry.',
+    heatmapAvailable: heatmapReady,
+    heatmapReason: heatmapReady
+      ? 'Approximate ESPN shot zones; not official NBA tracking zones.'
+      : 'Shot coverage incomplete or no mapped shots.',
 
     diagnostic: {
       totalPlayerAppearances: allPlayers.length,
@@ -1147,6 +1170,9 @@ async function loadDefenseMetrics(
 
       selectedPositionShots:
         positionShots.length,
+      mappedShots,
+      outsideCourtShots,
+      zoneTotals: heatmap,
 
       missingCoordinates,
       missingShooter,
@@ -1522,7 +1548,7 @@ module.exports = async (req, res) => {
 
           return res.json({
             ...result,
-            diagnostic: {...result.diagnostic, revision: "box-audit-1", boxAudit: collected.games.slice(0, 1).map(g => ({id:g.id, includedIds:g.players.map(p=>p.id), groups:g.boxAudit}))},
+            diagnostic: {...result.diagnostic, revision: "heatmap-zones-1", boxAudit: collected.games.slice(0, 1).map(g => ({id:g.id, includedIds:g.players.map(p=>p.id), groups:g.boxAudit}))},
             sampleShots
           });
         }
