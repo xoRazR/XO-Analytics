@@ -3,6 +3,16 @@ const { createClient } = require('@supabase/supabase-js');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const ESPN_SITE =
+  'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
+
+const ESPN_WEB =
+  'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba';
+
+let rosterCache = null;
+let rosterCacheTime = 0;
+let rosterPromise = null;
+
 async function espnFetch(url) {
   const r = await fetch(url, {
     headers: { Accept: 'application/json' },
@@ -16,16 +26,6 @@ async function espnFetch(url) {
   return r.json();
 }
 
-function numberOrNull(value) {
-  if (value === null || value === undefined ||
-      String(value).trim() === '') {
-    return null;
-  }
-
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-}
-
 function normalizeName(value) {
   return String(value || '')
     .normalize('NFD')
@@ -34,6 +34,133 @@ function normalizeName(value) {
     .replace(/[^a-z0-9]/g, '');
 }
 
+function numberOrNull(value) {
+  if (
+    value === null ||
+    value === undefined ||
+    String(value).trim() === ''
+  ) {
+    return null;
+  }
+
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+// ESPN NBA ROSTER LOOKUP
+async function loadRosters() {
+  if (
+    rosterCache &&
+    Date.now() - rosterCacheTime < 3600000
+  ) {
+    return rosterCache;
+  }
+
+  if (rosterPromise) return rosterPromise;
+
+  rosterPromise = (async () => {
+    const data = await espnFetch(
+      ESPN_SITE + '/teams?limit=100'
+    );
+
+    const teams = (
+      data.sports?.[0]?.leagues?.[0]?.teams || []
+    ).map(item => item.team).filter(Boolean);
+
+    if (teams.length < 30) {
+      throw new Error('ESPN team list incomplete');
+    }
+
+    const players = [];
+
+    function collect(items, team) {
+      for (const item of items || []) {
+        if (Array.isArray(item.items)) {
+          collect(item.items, team);
+          continue;
+        }
+
+        const athlete = item.athlete || item;
+
+        const id = String(athlete.id || '');
+
+        const name =
+          athlete.fullName ||
+          athlete.displayName ||
+          '';
+
+        if (/^\d+$/.test(id) && name) {
+          players.push({
+            id,
+            name,
+            team: team.abbreviation || ''
+          });
+        }
+      }
+    }
+
+    const results = await Promise.allSettled(
+      teams.map(async team => {
+        const roster = await espnFetch(
+          ESPN_SITE +
+          '/teams/' +
+          encodeURIComponent(team.id) +
+          '/roster'
+        );
+
+        if (!Array.isArray(roster.athletes)) {
+          throw new Error('Roster format unavailable');
+        }
+
+        collect(roster.athletes, team);
+      })
+    );
+
+    if (results.some(r => r.status === 'rejected')) {
+      throw new Error(
+        'ESPN roster download incomplete. Try again.'
+      );
+    }
+
+    if (players.length < 300) {
+      throw new Error('ESPN player roster incomplete');
+    }
+
+    rosterCache = [
+      ...new Map(
+        players.map(p => [p.id, p])
+      ).values()
+    ];
+
+    rosterCacheTime = Date.now();
+
+    return rosterCache;
+  })();
+
+  try {
+    return await rosterPromise;
+  } finally {
+    rosterPromise = null;
+  }
+}
+
+async function findPlayer(name) {
+  const players = await loadRosters();
+
+  const matches = players.filter(
+    p => normalizeName(p.name) === normalizeName(name)
+  );
+
+  if (matches.length !== 1) {
+    throw new Error(
+      'Unique ESPN roster match unavailable for ' + name
+    );
+  }
+
+  return matches[0];
+}
+
+// CONVERT ESPN GAME LOGS
 function parseGameLogs(data) {
   const labels = (data.labels || []).map(
     v => String(v).trim().toUpperCase()
@@ -42,7 +169,9 @@ function parseGameLogs(data) {
   const required = ['MIN', 'PTS', 'REB', 'AST'];
 
   if (!required.every(k => labels.includes(k))) {
-    throw new Error('ESPN statistics format not recognized');
+    throw new Error(
+      'ESPN statistics format not recognized'
+    );
   }
 
   const rows = [];
@@ -54,7 +183,11 @@ function parseGameLogs(data) {
     }
 
     for (const category of season.categories || []) {
-      for (const event of category.events || []) {
+      const events = Array.isArray(category.events)
+        ? category.events
+        : [];
+
+      for (const event of events) {
         const id = String(event.eventId || '');
 
         if (!id || seen.has(id)) continue;
@@ -66,11 +199,13 @@ function parseGameLogs(data) {
 
         const date = info.gameDate || info.date;
 
-        if (!date || !Number.isFinite(Date.parse(date))) {
+        if (
+          !date ||
+          !Number.isFinite(Date.parse(date)) ||
+          Date.parse(date) > Date.now()
+        ) {
           continue;
         }
-
-        if (Date.parse(date) > Date.now()) continue;
 
         const stat = key =>
           event.stats[labels.indexOf(key)];
@@ -80,11 +215,12 @@ function parseGameLogs(data) {
         const ast = numberOrNull(stat('AST'));
         const min = numberOrNull(stat('MIN'));
 
-        if ([pts, reb, ast, min].some(v => v === null)) {
+        if (
+          [pts, reb, ast, min].some(v => v === null) ||
+          min <= 0
+        ) {
           continue;
         }
-
-        if (min <= 0) continue;
 
         const three = String(stat('3PT') || '');
         const made = three.match(/^(\d+)-(\d+)$/);
@@ -240,6 +376,7 @@ module.exports = async (req, res) => {
         });
       }
 
+      // LIST MEMBERS
       if (req.method === 'GET') {
         const { data, error } =
           await admin.auth.admin.listUsers({
@@ -265,6 +402,7 @@ module.exports = async (req, res) => {
         });
       }
 
+      // CREATE MEMBER
       if (req.method === 'POST') {
         const email = String(req.body?.email || '')
           .trim()
@@ -318,6 +456,7 @@ module.exports = async (req, res) => {
         });
       }
 
+      // REMOVE MEMBER ACCESS
       if (req.method === 'DELETE') {
         const id = String(req.body?.id || '');
 
@@ -377,7 +516,7 @@ module.exports = async (req, res) => {
 
       try {
         const data = await espnFetch(
-          'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/3945274/gamelog'
+          ESPN_WEB + '/athletes/3945274/gamelog'
         );
 
         return res.json({
@@ -415,83 +554,23 @@ module.exports = async (req, res) => {
       }
 
       try {
-        // Find the matching ESPN player.
-        const search = await espnFetch(
-          'https://site.web.api.espn.com/apis/common/v3/search?' +
-          new URLSearchParams({
-            query: name,
-            limit: '20',
-            type: 'player',
-            sport: 'basketball',
-            league: 'nba'
-          })
-        );
-
-        const candidates = [];
-
-        for (const group of search.results || []) {
-          for (const item of group.contents || []) {
-            const displayName =
-              item.displayName || item.name || '';
-
-            const id = String(item.id || '');
-
-            if (
-              /^\d+$/.test(id) &&
-              normalizeName(displayName) ===
-              normalizeName(name)
-            ) {
-              candidates.push({
-                id,
-                name: displayName
-              });
-            }
-          }
-        }
-
-        const unique = [
-          ...new Map(
-            candidates.map(p => [p.id, p])
-          ).values()
-        ];
-
-        if (unique.length !== 1) {
-          return res.status(404).json({
-            error: 'Unique ESPN player match unavailable'
-          });
-        }
-
-        const player = unique[0];
-
-        // Verify the ESPN athlete identity.
-        const profile = await espnFetch(
-          'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/' +
-          player.id
-        );
-
-        const athlete = profile.athlete;
-
-        if (
-          !athlete ||
-          normalizeName(
-            athlete.displayName || athlete.fullName
-          ) !== normalizeName(name)
-        ) {
-          return res.status(404).json({
-            error: 'ESPN player identity could not be verified'
-          });
-        }
+        const player = await findPlayer(name);
 
         const data = await espnFetch(
-          'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/' +
-          player.id + '/gamelog'
+          ESPN_WEB +
+          '/athletes/' +
+          player.id +
+          '/gamelog'
         );
 
         const games = parseGameLogs(data);
 
         if (!games.length) {
           return res.status(404).json({
-            error: 'No usable regular season game logs found'
+            error:
+              'Player matched: ' +
+              player.name +
+              '. No usable regular season logs found.'
           });
         }
 
@@ -499,7 +578,8 @@ module.exports = async (req, res) => {
           source: 'ESPN',
           player: {
             id: player.id,
-            name: player.name
+            name: player.name,
+            team: player.team
           },
           updatedAt: new Date().toISOString(),
           gameCount: games.length,
