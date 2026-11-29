@@ -1181,6 +1181,77 @@ async function loadDefenseMetrics(
   };
 }
 
+// NFL data: independent of NBA routes. Public nflverse CSV releases.
+const nflCache = new Map();
+function nflCsv(text) {
+  const rows=[]; let row=[], field='', quoted=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(c==='"'){if(quoted && text[i+1]==='"'){field+='"';i++;}else quoted=!quoted;}
+    else if(!quoted && c===','){row.push(field);field='';}
+    else if(!quoted && c==='\n'){row.push(field.replace(/\r$/,''));rows.push(row);row=[];field='';}
+    else field+=c;
+  }
+  if(field||row.length){row.push(field.replace(/\r$/,''));rows.push(row);}
+  const headers=rows.shift()||[]; headers[0]=(headers[0]||'').replace(/^\uFEFF/,'');
+  return rows.filter(r=>r.length===headers.length).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]])));
+}
+async function nflData(key,url,required){
+  const cached=nflCache.get(key);
+  if(cached && Date.now()-cached.time<3600000)return cached.promise;
+  const promise=(async()=>{
+    const r=await fetch(url,{signal:AbortSignal.timeout(12000)});
+    if(!r.ok)throw new Error('nflverse '+key+' returned '+r.status);
+    const rows=nflCsv(await r.text());
+    if(!rows.length||!required.every(k=>Object.hasOwn(rows[0],k)))throw new Error('Unexpected nflverse '+key+' format');
+    return rows;
+  })();
+  nflCache.set(key,{time:Date.now(),promise});
+  try{return await promise;}catch(e){if(nflCache.get(key)?.promise===promise)nflCache.delete(key);throw e;}
+}
+const NFL_RELEASE='https://github.com/nflverse/nflverse-data/releases/download/';
+function nflSeason(){const d=new Date();return d.getUTCFullYear()-(d.getUTCMonth()<3?1:0);}
+function nflStats(year){return nflData('stats'+year,NFL_RELEASE+'player_stats/player_stats_'+year+'.csv',['player_id','season','week','season_type','passing_yards','rushing_yards','receiving_yards']);}
+function nflSchedule(){return nflData('schedule',NFL_RELEASE+'schedules/games.csv',['season','week','game_type','gameday','home_team','away_team']);}
+function nflRoster(year){return nflData('roster'+year,NFL_RELEASE+'rosters/roster_'+year+'.csv',['gsis_id','full_name','position','team']);}
+function nflPlayer(r){return {id:r.gsis_id,name:r.full_name,position:r.position,team:r.team,headshot:r.headshot_url||null};}
+const nflFields={passYds:'passing_yards',passTD:'passing_tds',completions:'completions',passAtt:'attempts',interceptions:'passing_interceptions',rushYds:'rushing_yards',rushAtt:'carries',rushTD:'rushing_tds',recYds:'receiving_yards',receptions:'receptions',targets:'targets',recTD:'receiving_tds'};
+function nflGame(r,schedules){
+ const team=r.team||r.recent_team; const opp=r.opponent_team;
+ const game=schedules.find(g=>g.season===r.season&&g.week===r.week&&g.game_type==='REG'&&((g.home_team===team&&g.away_team===opp)||(g.away_team===team&&g.home_team===opp)));
+ const out={id:game?.game_id||[r.season,r.week,team,opp].join(':'),season:Number(r.season),week:Number(r.week),date:game?.gameday||null,team,opponent:opp};
+ for(const [k,v] of Object.entries(nflFields))out[k]=numberOrNull(r[v]??(k==='interceptions'?r.interceptions:undefined));
+ out.scrimmageYds=out.rushYds!==null&&out.recYds!==null?out.rushYds+out.recYds:null;
+ out.touchdowns=out.rushTD!==null&&out.recTD!==null?out.rushTD+out.recTD:null;
+ return out;
+}
+async function nflRoute(req,res,route){
+ if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});
+ const year=nflSeason();
+ try{
+ if(route==='nfl_players'){
+ const q=normalizeName(String(req.query.search||'').slice(0,100));
+ if(q.length<2)return res.json({data:[]});
+ const rows=await nflRoster(year);
+ const data=[...new Map(rows.filter(r=>r.gsis_id&&r.full_name&&normalizeName(r.full_name).includes(q)).map(r=>[r.gsis_id,nflPlayer(r)])).values()].slice(0,25);
+ return res.json({source:'nflverse',data});
+ }
+ if(route==='nfl_schedule'){
+ const rows=await nflSchedule();
+ return res.json({source:'nflverse',data:rows.filter(r=>Number(r.season)===year&&r.game_type==='REG')});
+ }
+ const id=String(req.query.player||'');
+ if(!/^\d{2}-\d{7}$/.test(id))return res.status(400).json({error:'Valid NFL player ID required'});
+ const years=req.query.history==='1'?[year,year-1,year-2]:[year];
+ const [schedule,results]=await Promise.all([nflSchedule(),Promise.allSettled(years.map(nflStats))]);
+ const seasonsLoaded=[],unavailableSeasons=[],historyGames=[];
+ results.forEach((r,i)=>{if(r.status==='fulfilled'){seasonsLoaded.push(years[i]);historyGames.push(...r.value.filter(x=>x.player_id===id&&x.season_type==='REG').map(x=>nflGame(x,schedule)));}else unavailableSeasons.push(years[i]);});
+ if(!seasonsLoaded.length)return res.status(502).json({error:'NFL player statistics unavailable',unavailableSeasons});
+ historyGames.sort((a,b)=>b.season-a.season||b.week-a.week);
+ return res.json({source:'nflverse',games:historyGames.filter(g=>g.season===year),historyGames,seasonsLoaded,unavailableSeasons,historyComplete:!unavailableSeasons.length});
+ }catch(e){return res.status(502).json({error:e.message||'NFL data unavailable'});}
+}
+
 // MAIN XO ANALYTICS SERVER
 
 module.exports = async (req, res) => {
@@ -1279,6 +1350,10 @@ module.exports = async (req, res) => {
       return res.status(403).json({
         error: 'Membership required'
       });
+    }
+
+    if (['nfl_players','nfl_logs','nfl_schedule'].includes(route)) {
+      return await nflRoute(req,res,route);
     }
 
     // PRIVATE DASHBOARD
