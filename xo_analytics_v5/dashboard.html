@@ -1,4 +1,4 @@
-<!-- XO DASHBOARD BUILD 4 - NFL league rankings -->
+<!-- XO DASHBOARD BUILD 5 - NFL ranking card styling -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -131,7 +131,14 @@ footer{flex-direction:column}
 #nflHero{grid-template-columns:1.5fr repeat(4,1fr)}
 @media(max-width:700px){#nflHero{grid-template-columns:repeat(2,1fr)}}
 
-.xo-rank{font-weight:700}.xo-good{color:var(--green,#79b82a)}.xo-mid{color:#b58a13}.xo-bad{color:var(--red,#ff526b)}
+#nflDefMetrics .defense-item{padding:12px;display:flex;flex-direction:column;gap:5px;min-width:0}
+#nflDefMetrics .defense-item strong{font-size:25px;margin:0;line-height:1.2}
+#nflDefMetrics .defense-item small{display:block;font-size:11px;line-height:1.4}
+#nflDefMetrics .xo-rank{font-size:13px;font-weight:700;line-height:1.4}
+#nflDefMetrics .xo-good{color:var(--green)}
+#nflDefMetrics .xo-mid{color:#f4c453}
+[data-theme="light"] #nflDefMetrics .xo-mid{color:#856000}
+#nflDefMetrics .xo-bad{color:var(--red)}
 </style>
 </head>
 <body>
@@ -2141,7 +2148,12 @@ async function nflLoadDefense(){
  $('nflDefStatus').textContent='Loading defensive averages…';
  try{const d=await api('/api/nfl_defense?team='+encodeURIComponent(team)+'&position='+encodeURIComponent(pos)+'&range='+nflDefRange);if(version!==nflDefVersion)return;
  if(!d.available){$('nflDefStatus').textContent=d.reason||'No defensive data available.';return;}
- $('nflDefMetrics').innerHTML=Object.entries(d.metrics||{}).map(([k,m])=>`<div class="defense-item"><small>${escapeHtml(nflNames[k]||k)} allowed</small><strong>${Number.isFinite(m.value)?m.value.toFixed(1):'—'}</strong><small>${escapeHtml(m.games)} games with data</small><small class="xo-rank ${m.rankColor==='green'?'xo-good':m.rankColor==='yellow'?'xo-mid':m.rankColor==='red'?'xo-bad':''}">${Number.isInteger(m.rank)?'Rank #'+m.rank+' / 32':'Rank unavailable ('+(Number.isInteger(m.rankedTeams)?m.rankedTeams:0)+'/32 teams)'}</small></div>`).join('');
+ $('nflDefMetrics').innerHTML=Object.entries(d.metrics||{}).map(([k,m])=>{
+ const ranked=Number.isInteger(m.rank)&&m.rank>=1&&m.rank<=32;
+ const tone=!ranked?'':m.rank<=10?'xo-good':m.rank<=22?'xo-mid':'xo-bad';
+ const label=!ranked?'Rank unavailable ('+(Number.isInteger(m.rankedTeams)?m.rankedTeams:0)+'/32 teams)':'#'+m.rank+' of 32 · '+(m.rank<=10?'Favorable':m.rank<=22?'Average':'Difficult');
+ return `<div class="defense-item"><small>${escapeHtml(nflNames[k]||k)} allowed</small><strong class="${tone}">${Number.isFinite(m.value)?m.value.toFixed(1):'—'}</strong><div class="xo-rank ${tone}">${label}</div><small>${escapeHtml(m.games)} games with data</small></div>`;
+ }).join('');
  $('nflDefStatus').textContent=(d.source||'nflverse')+' · '+d.gamesLoaded+'/'+d.requestedGames+' completed games · Rank 1 = most favorable; 32 = least favorable. Ties share rank.';
  }catch(e){if(version===nflDefVersion)$('nflDefStatus').textContent='Defense unavailable: '+e.message;}
 }
