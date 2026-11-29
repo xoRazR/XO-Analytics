@@ -126,6 +126,9 @@ footer{flex-direction:column}
 .sport-tabs button{min-width:110px;font-weight:bold;padding:10px 20px}
 #nbaView[hidden],#nflView[hidden],#nbaSearch[hidden]{display:none!important}
 .nfl-placeholder{padding:24px;line-height:1.6}
+#nflSearchBox[hidden]{display:none!important}
+#nflHero{grid-template-columns:1.5fr repeat(4,1fr)}
+@media(max-width:700px){#nflHero{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
 <body>
@@ -145,6 +148,7 @@ footer{flex-direction:column}
     <div id="results" class="results" hidden></div>
   </div>
 
+  <div class="search" id="nflSearchBox" hidden><input id="nflSearch" placeholder="Search any NFL player..." autocomplete="off"><div id="nflResults" class="results" hidden></div></div>
   <button id="themeBtn">☀ Light mode</button>
 </header>
 <nav class="sport-tabs" aria-label="Choose sport">
@@ -555,21 +559,10 @@ footer{flex-direction:column}
 </footer>
 </div>
 <div id="nflView" hidden>
-  <section class="panel">
-    <div class="heading"><h3>NFL Player Research</h3></div>
-    <div class="nfl-placeholder">
-      <h2>NFL Analytics</h2>
-      <p class="muted">NFL data is not connected yet. This is the new football workspace.</p>
-      <div class="summary">
-        <div><small>Player game logs</small><strong>—</strong></div>
-        <div><small>Opponent history</small><strong>—</strong></div>
-        <div><small>Position defense</small><strong>—</strong></div>
-      </div>
-      <p class="note">Passing, rushing, receiving and prop research will appear once the NFL backend is connected.</p>
-    </div>
-  </section>
-  <footer><span>XO ANALYTICS · NFL RESEARCH</span><span>NFL data not connected</span></footer>
-</div>
+<section class="panel hero" id="nflHero"><div class="profile"><img id="nflHead" class="headshot" hidden alt=""><div><h2 id="nflName">Select an NFL player</h2><div id="nflMeta" class="muted">NFL player research</div><p id="nflNext" class="green">Next opponent: —</p></div></div><div id="nflMetrics" style="display:contents"></div></section>
+<div class="dashboard"><div class="column"><section class="panel"><div class="heading"><h3>▥ Player Performance</h3><div class="filters" id="nflFilters"><button data-r="5">L5</button><button data-r="10" class="active">L10</button><button data-r="20">L20</button><button data-r="season">Season</button><button data-r="h2h">H2H</button></div></div><div class="content"><div class="controls"><select id="nflStat"></select><label for="nflLine">Line:</label><input id="nflLine" type="number" step=".5" value="49.5"><small class="green">● Over</small><small class="red">● Under</small></div><svg id="nflChart" class="chart" viewBox="0 0 600 240" role="img" aria-label="NFL performance chart"></svg><div class="summary" id="nflSummary"></div><p class="note" id="nflStatus">Search for a player to begin.</p></div></section><section class="panel"><div class="heading"><h3>▤ Recent Game Logs</h3><small id="nflCount" class="muted"></small></div><div class="table-wrap"><table id="nflLogs"></table></div></section></div>
+<div class="column"><section class="panel"><div class="heading"><h3>⇄ Opponent History</h3><select id="nflOpp"><option value="">Next opponent</option></select></div><div class="content"><div class="matchup-stats" id="nflHistorySummary"></div><p id="nflHistoryStatus" class="note">Select a player.</p></div><div class="table-wrap"><table id="nflHistory"></table></div></section><section class="panel"><div class="heading"><h3>◎ Over / Under Tracker</h3></div><div class="content"><div class="tracker" id="nflTracker"></div><p class="note">Over rates include pushes in the denominator. Recent ranges use loaded regular-season appearances, including prior seasons if needed.</p></div></section></div>
+<div class="column"><section class="panel"><div class="heading"><h3>⌗ Position-Based Defensive Intel</h3></div><div class="content"><p class="muted">QB · RB · WR · TE</p><p class="note">Defensive data not connected yet.</p></div></section><section class="panel"><div class="heading"><h3>✚ Injuries & Lineups</h3></div><div class="content muted">Injury and lineup feed unavailable.</div></section><section class="panel"><div class="heading"><h3>▦ Upcoming Matchups</h3></div><div class="content schedule" id="nflSchedule">Loading schedule…</div></section></div></div><footer><span>XO ANALYTICS · NFL RESEARCH</span><span>nflverse · Regular season · Research only</span></footer></div>
 
 </div>
 
@@ -2092,6 +2085,8 @@ function switchSport(sport){
   const nba=sport==='NBA';
   $('nbaView').hidden=!nba;
   $('nbaSearch').hidden=!nba;
+  $('nflSearchBox').hidden=nba;
+  if(!nba) nflLoadSchedule();
   $('nflView').hidden=nba;
   $('sportBrand').textContent=sport+' RESEARCH';
   $('nbaTab').classList.toggle('active',nba);
@@ -2102,6 +2097,24 @@ function switchSport(sport){
 }
 $('nbaTab').onclick=()=>switchSport('NBA');
 $('nflTab').onclick=()=>switchSport('NFL');
+
+const nflNames={passYds:'Passing yards',passTD:'Passing TDs',completions:'Completions',passAtt:'Pass attempts',interceptions:'Interceptions',rushYds:'Rushing yards',rushAtt:'Carries',rushTD:'Rushing TDs',recYds:'Receiving yards',receptions:'Receptions',targets:'Targets',recTD:'Receiving TDs',scrimmageYds:'Scrimmage yards',touchdowns:'Rushing + receiving TDs'};
+const nflGroups={QB:['passYds','passTD','completions','passAtt','interceptions','rushYds','rushAtt','rushTD'],RB:['rushYds','rushAtt','rushTD','recYds','receptions','targets','recTD','scrimmageYds','touchdowns'],WR:['recYds','receptions','targets','recTD','rushYds','rushAtt','rushTD','scrimmageYds','touchdowns']};nflGroups.TE=nflGroups.WR;nflGroups.FB=nflGroups.RB;
+let nflPlayer=null,nflCurrent=[],nflHistory=[],nflScheduleRows=[],nflRange='10',nflNext='',nflTimer,nflSearchVersion=0,nflPlayerVersion=0,nflScheduleBusy=false,nflScheduleReady=false;
+const nflKeys=()=>nflGroups[nflPlayer?.position]||Object.keys(nflNames);
+function nflSetStats(){ $('nflStat').replaceChildren(...nflKeys().map(k=>new Option(nflNames[k],k))); $('nflLine').value=''; }
+function nflH2H(){const opp=$('nflOpp').value||nflNext;return opp?nflHistory.filter(g=>g.opponent===opp):[];}
+function nflRows(r){return r==='h2h'?nflH2H():r==='season'?nflCurrent:nflHistory.slice(0,Number(r));}
+function nflMini(label,value,detail=''){return `<div class="mini"><small>${escapeHtml(label)}</small><strong>${escapeHtml(value)}</strong><small>${escapeHtml(detail)}</small></div>`;}
+function nflTable(id,rows,keys,stat,line){$(id).innerHTML='<thead><tr>'+['Date','Week','OPP',...keys.map(k=>nflNames[k]),'Line'].map(x=>'<th>'+escapeHtml(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(g=>'<tr>'+[g.date,g.week,g.opponent,...keys.map(k=>g[k]),Number.isFinite(g[stat])&&Number.isFinite(line)?(g[stat]>line?'Over':g[stat]<line?'Under':'Push'):'—'].map(x=>'<td>'+escapeHtml(x)+'</td>').join('')+'</tr>').join('')+'</tbody>';}
+function nflRender(){const stat=$('nflStat').value,line=$('nflLine').valueAsNumber,rows=nflRows(nflRange),h=nflH2H(),keys=nflKeys(),hits=hitStats(rows,stat,line),hh=hitStats(h,stat,line);$('nflMetrics').innerHTML=keys.slice(0,4).map(k=>`<div class="metric"><small>${escapeHtml(nflNames[k])} · L10</small><strong>${average(nflHistory.slice(0,10),k)}</strong></div>`).join('');$('nflSummary').innerHTML=nflMini('Over hits',hits.n?hits.over+'/'+hits.n:'—',percent(hits.over,hits.n))+nflMini('Under hits',hits.n?hits.under+'/'+hits.n:'—',percent(hits.under,hits.n))+nflMini('Average',average(rows,stat),'Pushes: '+(hits.n?hits.push:'—'));$('nflHistorySummary').innerHTML=nflMini('Meetings',h.length)+nflMini(nflNames[stat]||'Average',average(h,stat))+nflMini('Over line',hh.n?hh.over+'/'+hh.n:'—',percent(hh.over,hh.n));$('nflTracker').innerHTML=['5','10','20','season','h2h'].map(r=>{const x=hitStats(nflRows(r),stat,line);return nflMini(r==='season'?'Season':r==='h2h'?'H2H':'L'+r,percent(x.over,x.n),x.n?x.over+'/'+x.n:'—');}).join('');$('nflCount').textContent=rows.length+' games';nflTable('nflLogs',rows,keys,stat,line);nflTable('nflHistory',h,keys,stat,line);nflDraw(rows,stat,line);}
+function nflDraw(rows,stat,line){const games=rows.slice().reverse(),v=values(games,stat),svg=$('nflChart');if(!v.length){svg.innerHTML='<text x="300" y="120" text-anchor="middle" fill="var(--muted)">No game data available</text>';return;}const lo=Math.min(0,...v,Number.isFinite(line)?line:0),hi=Math.max(1,...v,Number.isFinite(line)?line:0),span=(hi-lo)*1.15,y=n=>205-(n-lo)/span*180,step=550/games.length;let out='';for(let i=0;i<=4;i++){const n=lo+span*i/4;out+=`<line x1="36" x2="590" y1="${y(n)}" y2="${y(n)}" stroke="var(--border)"/><text x="30" y="${y(n)+4}" text-anchor="end" font-size="10" fill="var(--muted)">${Math.round(n)}</text>`;}games.forEach((g,i)=>{const n=g[stat];if(!Number.isFinite(n))return;const x=36+i*step+step*.12,w=step*.76,c=!Number.isFinite(line)||n===line?'var(--muted)':n>line?'var(--green)':'var(--red)';out+=`<rect x="${x}" y="${Math.min(y(n),y(0))}" width="${w}" height="${Math.max(1,Math.abs(y(n)-y(0)))}" rx="3" fill="${c}"><title>${escapeHtml(g.opponent)}: ${n}</title></rect>`;if(games.length<=25)out+=`<text x="${x+w/2}" y="${Math.min(y(n),y(0))-5}" text-anchor="middle" font-size="11" fill="var(--text)">${n}</text><text x="${x+w/2}" y="224" text-anchor="middle" font-size="10" fill="var(--muted)">${escapeHtml(g.opponent)}</text>`;});if(Number.isFinite(line))out+=`<line x1="36" x2="590" y1="${y(line)}" y2="${y(line)}" stroke="var(--text)" stroke-dasharray="5 4"/>`;svg.innerHTML=out;}
+function nflMatchup(){const team=nflPlayer?.team;const upcoming=nflScheduleRows.filter(g=>g.gameday>=new Date().toISOString().slice(0,10)&&String(g.home_score??'').trim()===''&&String(g.away_score??'').trim()===''&&(!team||g.home_team===team||g.away_team===team)).sort((a,b)=>String(a.gameday+' '+a.gametime).localeCompare(b.gameday+' '+b.gametime));nflNext=team&&upcoming.length?(upcoming[0].home_team===team?upcoming[0].away_team:upcoming[0].home_team):'';$('nflNext').textContent='Next opponent: '+(nflNext||'—');if(nflScheduleReady)$('nflSchedule').innerHTML=upcoming.length?upcoming.slice(0,20).map(g=>`<div class="game"><div><strong>${escapeHtml(g.away_team)} @ ${escapeHtml(g.home_team)}</strong><small>${escapeHtml(g.gameday)} · Week ${escapeHtml(g.week)}</small></div></div>`).join(''):'No upcoming games found.';nflRender();}
+async function nflLoadSchedule(){if(nflScheduleReady||nflScheduleBusy)return;nflScheduleBusy=true;try{const d=await api('/api/nfl_schedule');nflScheduleRows=d.data||[];nflScheduleReady=true;nflMatchup();}catch(e){$('nflSchedule').textContent='Schedule unavailable: '+e.message;}finally{nflScheduleBusy=false;}}
+async function nflChoose(p){const version=++nflPlayerVersion;++nflSearchVersion;nflPlayer=p;nflCurrent=[];nflHistory=[];$('nflSearch').value=p.name;$('nflResults').hidden=true;$('nflName').textContent=p.name;$('nflMeta').textContent=[p.team,p.position].filter(Boolean).join(' · ');setImage('nflHead',/^https:\/\//i.test(p.headshot||'')?p.headshot:'');$('nflOpp').replaceChildren(new Option('Next opponent',''));nflSetStats();$('nflStatus').textContent='Loading NFL game logs…';$('nflHistoryStatus').textContent='Loading history…';nflMatchup();try{const d=await api('/api/nfl_logs?history=1&player='+encodeURIComponent(p.id));if(version!==nflPlayerVersion)return;nflCurrent=d.games||[];nflHistory=d.historyGames||nflCurrent;$('nflOpp').append(...[...new Set(nflHistory.map(g=>g.opponent).filter(Boolean))].sort().map(t=>new Option(t,t)));$('nflStatus').textContent='nflverse · '+nflCurrent.length+' current-season records · Enter your own prop line';$('nflHistoryStatus').textContent='Seasons loaded: '+(d.seasonsLoaded||[]).join(', ')+(d.unavailableSeasons?.length?' · Unavailable: '+d.unavailableSeasons.join(', '):'');nflRender();}catch(e){if(version!==nflPlayerVersion)return;$('nflStatus').textContent='NFL stats unavailable: '+e.message;$('nflHistoryStatus').textContent='History unavailable.';}}
+$('nflSearch').oninput=()=>{clearTimeout(nflTimer);const version=++nflSearchVersion,q=$('nflSearch').value.trim(),box=$('nflResults');box.hidden=q.length<2;box.textContent='Searching…';if(q.length<2)return;nflTimer=setTimeout(async()=>{try{const d=await api('/api/nfl_players?search='+encodeURIComponent(q));if(version!==nflSearchVersion)return;box.replaceChildren();for(const p of d.data||[]){const b=document.createElement('button');b.textContent=p.name+' · '+p.position+' · '+p.team;b.onclick=()=>nflChoose(p);box.append(b);}if(!box.children.length)box.textContent='No players found';}catch(e){if(version===nflSearchVersion)box.textContent=e.message;}},500);};
+$('nflSearch').onkeydown=e=>{if(e.key==='Escape')$('nflResults').hidden=true;if(e.key==='Enter'){e.preventDefault();$('nflResults').querySelector('button')?.click();}};document.addEventListener('click',e=>{if(!e.target.closest('#nflSearchBox'))$('nflResults').hidden=true;});$('nflFilters').querySelectorAll('button').forEach(b=>b.onclick=()=>{nflRange=b.dataset.r;$('nflFilters').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));nflRender();});$('nflStat').onchange=()=>{$('nflLine').value='';nflRender();};$('nflLine').oninput=nflRender;$('nflOpp').onchange=nflRender;nflSetStats();nflRender();
+
 </script>
 </body>
 </html>
