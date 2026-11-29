@@ -1,4 +1,4 @@
-// XO NFL DEFENSE BUILD 3 - complete api/index.js
+// XO NFL DEFENSE BUILD 4 - league rankings
 const { createClient } = require('@supabase/supabase-js');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -1230,22 +1230,43 @@ function nflGame(r,schedules){
 async function nflDefense(req,res,year){
  const team=String(req.query.team||'').toUpperCase();
  const position=String(req.query.position||'WR').toUpperCase();
- const limit=String(req.query.range)==='5'?5:10;
+ const range=String(req.query.range||'10').toLowerCase();
+ const limit=range==='season'?Infinity:range==='5'?5:10;
+ const teams=['ARI','ATL','BAL','BUF','CAR','CHI','CIN','CLE','DAL','DEN','DET','GB','HOU','IND','JAX','KC','LA','LAC','LV','MIA','MIN','NE','NO','NYG','NYJ','PHI','PIT','SEA','SF','TB','TEN','WAS'];
  if(!['ARI','ATL','BAL','BUF','CAR','CHI','CIN','CLE','DAL','DEN','DET','GB','HOU','IND','JAX','KC','LA','LAC','LV','MIA','MIN','NE','NO','NYG','NYJ','PHI','PIT','SEA','SF','TB','TEN','WAS'].includes(team)||!['QB','RB','WR','TE','SLOT','OUTSIDE'].includes(position))return res.status(400).json({error:'Invalid NFL team or position'});
  if(['SLOT','OUTSIDE'].includes(position))return res.json({team,position,available:false,reason:'Verified receiver alignment data unavailable',metrics:{}});
  const [schedule,stats]=await Promise.all([nflSchedule(),nflStats(year)]);
  if(!stats.length||!['position','opponent_team'].every(k=>Object.hasOwn(stats[0],k)))throw new Error('NFL defensive source missing position or opponent');
- const games=schedule.filter(g=>Number(g.season)===year&&g.game_type==='REG'&&(g.home_team===team||g.away_team===team)&&numberOrNull(g.home_score)!==null&&numberOrNull(g.away_score)!==null).sort((a,b)=>Number(b.week)-Number(a.week)).slice(0,limit);
  const keys=position==='QB'?['passYds','passTD','completions','rushYds','interceptions']:position==='RB'?['rushYds','rushAtt','rushTD','recYds','receptions','recTD']:['recYds','receptions','targets','recTD'];
+ const index=new Map();
+ for(const r of stats){if(Number(r.season)!==year||r.season_type!=='REG')continue;const k=[r.week,r.opponent_team,r.team||r.recent_team].join(':');if(!index.has(k))index.set(k,[]);index.get(k).push(r);}
+ function summarize(team){
+ const games=schedule.filter(g=>Number(g.season)===year&&g.game_type==='REG'&&(g.home_team===team||g.away_team===team)&&numberOrNull(g.home_score)!==null&&numberOrNull(g.away_score)!==null).sort((a,b)=>Number(b.week)-Number(a.week)).slice(0,limit);
+
  const gameRows=games.map(g=>{
  const opponent=g.home_team===team?g.away_team:g.home_team;
- const all=stats.filter(r=>Number(r.season)===year&&r.season_type==='REG'&&r.week===g.week&&r.opponent_team===team&&(r.team||r.recent_team)===opponent);
+ const all=index.get([g.week,team,opponent].join(':'))||[];
  const rows=all.filter(r=>r.position===position);
  const totals={};for(const k of keys){const v=rows.map(r=>numberOrNull(r[nflFields[k]]??(k==='interceptions'?r.interceptions:undefined)));totals[k]=all.length&&rows.length&&v.every(x=>x!==null)?v.reduce((a,b)=>a+b,0):null;}
  return {id:g.game_id,date:g.gameday,week:Number(g.week),opponent,appearances:rows.length,totals};
  });
  const metrics={};for(const k of keys){const v=gameRows.map(g=>g.totals[k]).filter(x=>x!==null);metrics[k]={value:v.length?v.reduce((a,b)=>a+b,0)/v.length:null,games:v.length};}
- return res.json({source:'nflverse',team,position,available:gameRows.length>0,requestedGames:limit,gamesLoaded:gameRows.length,metrics,gameRows,method:'Combined opposing position totals per game; missing rows excluded, not zero-filled'});
+ return {team,requestedGames:Math.min(limit,games.length),gamesLoaded:gameRows.length,metrics,gameRows};
+ }
+ const league=teams.map(summarize);
+ const selected=league.find(t=>t.team===team);
+ const rankings={};
+ for(const k of keys){
+   const eligible=league.filter(t=>t.requestedGames>0&&t.metrics[k].games===t.requestedGames&&Number.isFinite(t.metrics[k].value));
+   const direction=k==='interceptions'?-1:1;
+   eligible.sort((a,b)=>direction*(b.metrics[k].value-a.metrics[k].value));
+   rankings[k]=eligible.map(t=>({team:t.team,value:t.metrics[k].value,games:t.metrics[k].games,rank:eligible.length===32?1+eligible.filter(o=>direction*(o.metrics[k].value-t.metrics[k].value)>1e-9).length:null}));
+   const metric=selected.metrics[k];
+   metric.rank=rankings[k].find(t=>t.team===team)?.rank??null;
+   metric.rankedTeams=eligible.length;
+   metric.rankColor=metric.rank===null?null:metric.rank<=10?'green':metric.rank<=22?'yellow':'red';
+ }
+ return res.json({source:'nflverse',...selected,position,season:year,range,available:selected.gamesLoaded>0,rankings,method:'Combined opposing position totals per game; ranks require complete coverage for all 32 teams. Rank 1 most allowed, except interceptions (fewest first).'});
 }
 
 async function nflRoute(req,res,route){
@@ -1253,7 +1274,7 @@ async function nflRoute(req,res,route){
  const year=nflSeason();
  try{
  if(route==='nfl_defense'){
-   console.info('[XO NFL DEFENSE BUILD 3] route reached');
+   console.info('[XO NFL DEFENSE BUILD 4] route reached');
    return await nflDefense(req,res,year);
  }
  if(route==='nfl_players'){
